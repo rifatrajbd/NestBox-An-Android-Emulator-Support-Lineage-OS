@@ -206,6 +206,7 @@ Engine binaries are not stored in the repository; the scripts place them in
 - `scripts/patch_tawcroot.py` — the HyperOS fix: entries a process cannot `fstat` are hidden from its own `/proc/self/fd` listing (zygote aborted with "Unable to stat 4"); unpatched, the build is byte-identical to upstream
 - `scripts/patch_tawcroot_uevent.py` — the guest never hears the phone's device events (MediaTek boot crash 139)
 - `scripts/patch_tawcroot_binder.py` — binder `ioctl`, `sendmsg`, `sendto`, `prctl`, `dup`, `dup3` and `fcntl` take tawcroot's fast path instead of a SIGSYS trap each
+- `scripts/patch_tawcroot_rcvbuf.py` — a refused forced socket buffer (`SO_RCVBUFFORCE`) falls back to the largest ordinary one, so ueventd starts on phones with a small `rmem_max` (Redmi 12 boot crash 139)
 - `scripts/read_stats.py` — reads a measurement build's trap statistics (`EXTRA_CFLAGS="-DTAWCROOT_STATS -DTAWCROOT_FASTPATH=1" scripts/build_tawcroot.sh …`, then `./gradlew assembleDebug -Pstats`); saved to `/sdcard/Nestbox/logs` at Power off
 - `design/` — the original UI design and spec (open the `.dc.html` in a browser)
 

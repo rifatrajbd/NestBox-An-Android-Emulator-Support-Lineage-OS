@@ -6,7 +6,8 @@
 #   source: https://codeload.github.com/yoro1836/wayondroid/tar.gz/a45f80b (the bundled build)
 #   patch:  scripts/patch_tawcroot.py is applied to tawcroot/src/syscalls_fd.c first,
 #           scripts/patch_tawcroot_uevent.py to tawcroot/src/syscalls_socket.c
-#           and scripts/patch_tawcroot_binder.py to tawcroot/src/fastpath.c
+#           scripts/patch_tawcroot_binder.py to tawcroot/src/fastpath.c
+#           and scripts/patch_tawcroot_rcvbuf.py to tawcroot/src/netemu.c
 set -euo pipefail
 
 SRC="$1/tawcroot"
@@ -23,6 +24,7 @@ PY="$(command -v python3 || command -v python)"
 grep -q nb_drop_dead_fds "$SRC/src/syscalls_fd.c" || "$PY" -I "$HERE/patch_tawcroot.py" "$SRC/src/syscalls_fd.c"
 grep -q nb_stub "$SRC/src/syscalls_socket.c" || "$PY" -I "$HERE/patch_tawcroot_uevent.py" "$SRC/src/syscalls_socket.c"
 grep -q nb_binder_fast "$SRC/src/fastpath.c" || "$PY" -I "$HERE/patch_tawcroot_binder.py" "$SRC/src/fastpath.c"
+grep -q nb_rcvbuf "$SRC/src/netemu.c" || "$PY" -I "$HERE/patch_tawcroot_rcvbuf.py" "$SRC/src/netemu.c"
 
 SOURCES=(sysv_sem sysv_shm proc_tcp namespace cgroup mounts uts netemu blocking ports main io strings
   filter filter_build handler dispatch rescue path path_scratch path_fold path_orchestrate path_resolve
