@@ -132,12 +132,6 @@ object NbIcons {
     val Info = Icons.Rounded.Info
     val Bug = Icons.Rounded.BugReport
 
-    fun rom(id: String) = when (id) {
-        "a13gapps", "a10gapps", "a16gapps" -> Shop
-        "a13imp", "imp" -> UploadFile
-        else -> Android
-    }
-
     val Delete = Icons.Rounded.DeleteForever
 
     fun preset(id: String) = when (id) {

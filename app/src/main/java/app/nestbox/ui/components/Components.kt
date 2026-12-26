@@ -41,9 +41,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.nestbox.engine.modern.GuestProps
 import app.nestbox.ui.theme.Nb
 import app.nestbox.ui.theme.mono
 import app.nestbox.ui.theme.ui
+import app.nestbox.vm.Catalog
 
 /** 135° stripes, like the CSS repeating-linear-gradient placeholders in the design. */
 fun Modifier.stripes(a: Color, b: Color, band: Dp): Modifier = drawBehind {
@@ -79,6 +85,38 @@ fun StatusDot(color: Color, size: Dp = 7.dp) {
 @Composable
 fun NbIcon(icon: ImageVector, size: Dp = 24.dp, tint: Color = Nb.Text) {
     Icon(icon, contentDescription = null, modifier = Modifier.size(size), tint = tint)
+}
+
+/** The colour each Android version is known by in the app. */
+private fun versionColor(release: String) = when (release) {
+    "10" -> Color(0xFF3DDC84)
+    "11" -> Color(0xFF4DD0C8)
+    "12" -> Color(0xFF9BC8FF)
+    "13" -> Color(0xFF5AB4FF)
+    "14" -> Color(0xFFB39DFF)
+    "15" -> Color(0xFFFF9E80)
+    "16" -> Color(0xFFFFC857)
+    else -> Color(0xFFFF8AB8)
+}
+
+/** A machine's Android version: the Android head over the version number, one colour per version. */
+@Composable
+fun VersionBadge(rom: Catalog.Rom, size: Dp = 40.dp) {
+    val file = rom.source == Catalog.Source.Import
+    val release = GuestProps.release(rom.sdk)
+    val color = if (file) Nb.Text3 else versionColor(release)
+    val number = with(LocalDensity.current) { (size * 0.4f).toSp() } // fixed: it must fit the badge
+    Column(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(color.copy(alpha = 0.16f))
+            .semantics(mergeDescendants = true) { contentDescription = if (file) "Your own system" else "Android $release" },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (file) NbIcon(NbIcons.UploadFile, size * 0.55f, color)
+        else {
+            NbIcon(NbIcons.Android, size * 0.42f, color)
+            Text(release, Modifier.clearAndSetSemantics {}, style = ui(number, 700, color).copy(lineHeight = number))
+        }
+    }
 }
 
 /** 44×44 icon button. */

@@ -38,6 +38,7 @@ import app.nestbox.ui.Routes
 import app.nestbox.ui.components.Bar
 import app.nestbox.ui.components.IconBtn
 import app.nestbox.ui.components.NbIcon
+import app.nestbox.ui.components.VersionBadge
 import app.nestbox.ui.components.NbIcons
 import app.nestbox.ui.components.PillButton
 import app.nestbox.ui.components.StatusDot
@@ -181,7 +182,10 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(v.name, style = ui(Nb.T16, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VersionBadge(Catalog.rom(v.romId), 32.dp)
+                                Text(v.name, style = ui(Nb.T16, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 StatusDot(statusColor(st))
                                 Text(statusLabel(st), style = ui(Nb.T12, 400, Nb.Text2))

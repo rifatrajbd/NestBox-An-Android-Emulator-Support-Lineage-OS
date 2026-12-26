@@ -1,6 +1,7 @@
 package app.nestbox.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,18 +15,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import app.nestbox.bridge.Spoof
 import app.nestbox.ui.AppViewModel
 import app.nestbox.ui.components.BackBar
 import app.nestbox.ui.components.CardRows
@@ -51,6 +59,7 @@ fun SpoofScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     val sp by vm.spoofDraft.collectAsStateWithLifecycle()
     val rg = Catalog.region(sp.region)
     val place = Catalog.place(sp.place)
+    var editing by remember { mutableStateOf<Spoof.Id?>(null) }
     val edit = { change: (app.nestbox.vm.SpoofProfile) -> app.nestbox.vm.SpoofProfile -> vm.spoofDraft.value = change(vm.spoofDraft.value) }
 
     Column(
@@ -113,25 +122,48 @@ fun SpoofScreen(vm: AppViewModel, nav: NavHostController, id: String) {
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("Device IDs")
-            CardRows(
-                listOf(
-                    "Android ID" to (sp.androidId ?: "Own"),
-                    "MAC address" to (sp.mac ?: "Default"),
-                    "Local IP address" to (sp.ip ?: "Default"),
-                )
-            ) { (k, value) -> KeyValueRow(k, value, kSize = Nb.T13, vSize = Nb.T12_5) }
+            CardRows(Spoof.Id.entries) { d ->
+                Box(Modifier.clickable { editing = d }) { KeyValueRow(d.label, d.shown(v.id, sp), kSize = Nb.T13, vSize = Nb.T12_5) }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("New random device", false) { edit { app.nestbox.bridge.Spoof.randomIdentity(it) } }
-                ChoiceChip("Defaults", false) { edit { it.copy(androidId = null, mac = null, ip = null, device = Catalog.devices[0]) } }
+                ChoiceChip("New random device", false) { edit { Spoof.randomIdentity(it) } }
+                ChoiceChip("Defaults", false) { edit { it.copy(serial = null, androidId = null, mac = null, ip = null, device = Catalog.devices[0]) } }
             }
             Text(
-                "A new device also gives every app in the machine a new ID. Websites still see the phone's own internet address; only a VPN in the machine changes that.",
+                "Tap a value to change it. All of them are made up, none is your phone's. A new device also gives every app in the machine a new ID. Websites still see the phone's own internet address; only a VPN in the machine changes that.",
                 style = ui(Nb.T12, 400, Nb.Text3).copy(lineHeight = Nb.T12 * 1.4), modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
         PrimaryButton("Apply to machine") {
             vm.applySpoof(v.id)
             nav.popBackStack()
+        }
+    }
+    editing?.let { d ->
+        IdDialog(d, d.parse(d.shown(v.id, sp)).orEmpty(), onDismiss = { editing = null }) { value ->
+            edit { d.set(it, value) }
+            editing = null
+        }
+    }
+}
+
+@Composable
+private fun IdDialog(id: Spoof.Id, current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    val value = id.parse(text)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Nb.R24)).background(Nb.Surface).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(id.label, style = ui(Nb.T16, 600))
+            BasicTextField(
+                text, { text = it.take(24) }, singleLine = true, textStyle = mono(Nb.T14, 400, Nb.Text), cursorBrush = SolidColor(Nb.Accent),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Nb.R12)).background(Nb.Surface3).padding(horizontal = 14.dp, vertical = 14.dp),
+            )
+            Text(id.hint, style = ui(Nb.T12, 400, if (value == null) Nb.Text else Nb.Text3))
+            ChoiceChip("Random", false) { text = id.random() }
+            PrimaryButton("Save") { value?.let(onSave) }
         }
     }
 }

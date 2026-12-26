@@ -202,6 +202,20 @@ std::string nb_audio_hals(const std::string& R, std::string rc) {
     return rc;
 }
 
+bool nb_hwc_preload(const std::string& R, const PrepOptions& o, std::string* error) {
+    const std::string shim = o.lib_dir + "/libnb_hwc_shim.so";
+    if (is_regular_file(R + "/vendor/lib64/hw/hwcomposer.waydroid.so") && is_regular_file(shim)) {
+        if (!copy_mode(shim, R + "/vendor/lib64/libnb_hwc_shim.so", 0644, error)) return false;
+        const auto preload = [](const std::string& rc) {
+            if (rc.find("libnb_hwc_shim") != std::string::npos) return rc;
+            return with_service_option(rc, "vendor.hwcomposer-2-1", "setenv LD_PRELOAD /vendor/lib64/libnb_hwc_shim.so");
+        };
+        for (const char* dir : {"/vendor/etc/init", "/system/etc/init"})
+            if (!nb_edit_rcs(R + dir, ".rc", preload, error)) return false;
+    }
+    return true;
+}
+
 bool nb_adapt_services(const std::string& R, const PrepOptions& o, std::string* error) {
     const auto no_keychords = [](const std::string& rc) {
         std::string out;
@@ -244,16 +258,6 @@ bool nb_adapt_services(const std::string& R, const PrepOptions& o, std::string* 
     };
     for (const char* dir : {"/vendor/etc/permissions", "/system/etc/permissions"})
         if (!nb_edit_rcs(R + dir, ".xml", no_bluetooth, error)) return false;
-    const std::string shim = o.lib_dir + "/libnb_hwc_shim.so";
-    if (is_regular_file(R + "/vendor/lib64/hw/hwcomposer.waydroid.so") && is_regular_file(shim)) {
-        if (!copy_mode(shim, R + "/vendor/lib64/libnb_hwc_shim.so", 0644, error)) return false;
-        const auto preload = [](const std::string& rc) {
-            if (rc.find("libnb_hwc_shim") != std::string::npos) return rc;
-            return with_service_option(rc, "vendor.hwcomposer-2-1", "setenv LD_PRELOAD /vendor/lib64/libnb_hwc_shim.so");
-        };
-        for (const char* dir : {"/vendor/etc/init", "/system/etc/init"})
-            if (!nb_edit_rcs(R + dir, ".rc", preload, error)) return false;
-    }
     return true;
 }
 
@@ -301,7 +305,7 @@ patch("rootless_prep.cpp", [
      "            const std::string link = R + \"/apex/\" + n;"),
     ("    if (!remove_if_exists(l.binderfs, error)) return false;\n"
      "    for (const auto& dir : {l.binderfs, l.data, l.run, l.logs, l.instance + \"/shared\"}) {",
-     "    if (!nb_prepare_packed_apex(l, o, error)) return false;\n"
+     "    if (!nb_hwc_preload(l.rootfs, o, error) || !nb_prepare_packed_apex(l, o, error)) return false;\n"
      "\n"
      "    if (!remove_if_exists(l.binderfs, error)) return false;\n"
      "    for (const auto& dir : {l.binderfs, l.data, l.run, l.logs, l.instance + \"/shared\"}) {"),

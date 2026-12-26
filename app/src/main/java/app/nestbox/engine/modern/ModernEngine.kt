@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,13 +55,14 @@ class ModernEngine(
     private val state = MutableStateFlow<VmState>(VmState.Stopped)
     private val log = ArrayList<String>()
     private var vm: VmConfig? = null
-    private var helper: HelperLink? = null
+    @Volatile private var helper: HelperLink? = null
     private var display = 0L
     private var surface: Surface? = null
     private var viewW = 0
     private var viewH = 0
     private var watchdog: Job? = null
     private var usedGpu = false
+    private var gpuRetried = false
     private val gpuPrefs by lazy { context.getSharedPreferences("engine", Context.MODE_PRIVATE) }
     /** When the running machine was started (measurement builds report its run time). */
     private var startedAt = 0L
@@ -193,7 +195,8 @@ class ModernEngine(
             line("[nestbox] starting rootless engine", 0.42f)
             val link = HelperLink(scope, listOf(nativeLib("libvine_helper.so"), "--rootless", "--base", base.path))
             helper = link
-            scope.launch { link.events.collect(::onEvent) }
+            // One that was replaced (gpuFallback) has nothing to say any more: its end is not the machine's
+            scope.launch { link.events.collect { if (helper === link) onEvent(it) } }
             link.connect()
             val p = Catalog.preset(vm.preset).let { pr ->
                 // A preset never asks for more than the phone has.
@@ -224,11 +227,13 @@ class ModernEngine(
             if (vm.root) line("[nestbox] root on (su)", 0.46f)
             if (vm.shared) line("[nestbox] shared folder: /sdcard/Nestbox ↔ /sdcard/Host", 0.46f)
             if (settings.lowMemory) line("[nestbox] low memory mode on", 0.46f)
+            // Switched off: the next time it is switched on starts from nothing
+            if (!settings.gpuAcceleration) gpuPrefs.edit().apply { gpuPrefs.all.keys.filter { it.startsWith(GPU_FAILED) }.forEach(::remove) }.apply()
             val gpuFailed = gpuPrefs.getInt(GPU_FAILED + vm.romId, 0) == versionCode()
-            val gpu = settings.gpuAcceleration && rom.sdk >= 33 && !gpuFailed
-            if (settings.gpuAcceleration && rom.sdk < 33) line("[nestbox] Android ${GuestProps.release(rom.sdk)} has no ANGLE: software rendering", 0.46f)
-            else if (settings.gpuAcceleration && gpuFailed) line("[nestbox] this phone's GPU driver failed with this Android before: software rendering", 0.46f)
+            val gpu = settings.gpuAcceleration && !gpuFailed
+            if (settings.gpuAcceleration && gpuFailed) line("[nestbox] this phone's GPU driver failed twice with this Android: software rendering. To try again, start once with GPU acceleration off, then turn it on", 0.46f)
             usedGpu = gpu
+            dropShaders(vm, gpu)
             val reply = link.request(
                 "start", vm.id, guestDir(vm.id).path,
                 "ram_mb=${p.ramGb * 1024}",
@@ -262,6 +267,7 @@ class ModernEngine(
                             waitForHome()
                             if (!isActive || state.value !is VmState.Booting) return@launch
                             state.value = VmState.Running
+                            gpuRetried = false
                             startBridge()
                             followBattery()
                             // Best effort: the machine may stop meanwhile, which must not take this process along
@@ -401,7 +407,11 @@ class ModernEngine(
                 ok = runCatching { h.request("exec", id, "8000", *cmd.toTypedArray(), timeoutMs = 10_000).ok }.getOrDefault(false) && ok
             }
             // A ROM without Google has none of these packages: pm fails, nothing to change.
-            ok = runCatching { sh(GMS_PACKAGES.joinToString("; ") { "pm $verb $it >/dev/null 2>&1" }, 30_000) }.isSuccess && ok
+            // Only the ones that are off get enabled: it restarts them, on a first boot while they still start.
+            val google = GMS_PACKAGES.joinToString("; ") { p ->
+                (if (verb == "enable") "echo \"${'$'}off\" | grep -qx package:$p && " else "") + "pm $verb $p >/dev/null 2>&1"
+            }
+            ok = runCatching { sh((if (verb == "enable") "off=\"${'$'}(pm list packages -d)\"; " else "") + google, 30_000) }.isSuccess && ok
             if (ok) applied.writeText(key)
         }
         val tuned = File(guestDir(id), "nestbox.tuned")
@@ -610,8 +620,7 @@ class ModernEngine(
                 val elapsed = (System.currentTimeMillis() - started) / 1000f
                 fresh.takeLast(2).forEach { line(it.substringAfter("> ").take(160), (0.5f + elapsed / 600f).coerceAtMost(0.95f)) }
             }
-            // Mali: the GPU buffers it shares are read-only, so the guest's ANGLE can't allocate and
-            // SurfaceFlinger crash-loops while the GPU server stays up (issue #4). Same cure.
+            // The GPU server can stay up while SurfaceFlinger can't use what it gives (issue #4). Same cure.
             val sfCrashes = lines.count { "Service 'surfaceflinger'" in it && "received signal" in it }
             if (usedGpu && (sfCrashes >= 3 || zygoteStarts >= 8)) {
                 // A new job: gpuFallback cancels this watchdog.
@@ -624,25 +633,48 @@ class ModernEngine(
     }
 
     /**
-     * Some phones' Vulkan drivers can't run the GPU server (Galaxy A32, Mali-G52: vkCreateInstance
-     * not found), or share buffers the guest can't map (Mali-G615, issue #4). Instead of failing, boot again with software rendering, and keep doing so for
-     * this ROM until the app is updated (a new version tries the GPU once more).
+     * Some phones' Vulkan drivers can't run the GPU server. A failed boot is tried again with the GPU,
+     * once: it may not have been the driver. If that fails too, the machine is drawn by the processor
+     * instead of not at all, until the app is updated or GPU acceleration is switched off and on.
      */
     private suspend fun gpuFallback(message: String) {
         val v = vm ?: return fail(message)
-        gpuPrefs.edit().putInt(GPU_FAILED + v.romId, versionCode()).apply()
-        line("[nestbox] $message: retrying with software rendering", 0.44f)
+        if (!gpuRetried) {
+            gpuRetried = true
+            line("[nestbox] $message: starting again", 0.44f)
+        } else {
+            gpuPrefs.edit().putInt(GPU_FAILED + v.romId, versionCode()).apply()
+            line("[nestbox] $message: retrying with software rendering", 0.44f)
+        }
         watchdog?.cancel()
         closeDisplay()
-        helper?.let {
+        val old = helper
+        helper = null
+        old?.let {
             runCatching { it.request("stop", v.id, timeoutMs = 30_000) }
             runCatching { it.request("quit", timeoutMs = 8_000) }
             it.destroy()
         }
-        helper = null
         // The GPU attempt's crash lines must not count against the new boot.
         runCatching { File(guestDir(v.id), "rootless/rootfs/dev/kmsg").takeIf { it.isFile }?.writeText("") }
         start(v, null)
+    }
+
+    /**
+     * Apps keep the shaders their renderer compiled. Android 10 reads them with another renderer too
+     * and crashes on them (SystemUI, so it never finishes starting). So they go when a machine changes.
+     */
+    private fun dropShaders(vm: VmConfig, gpu: Boolean) = runCatching {
+        val mark = File(guestDir(vm.id), "rootless/renderer")
+        val now = if (gpu) "gpu-source" else "cpu"
+        if (mark.isFile && mark.readText() == now) return@runCatching
+        for (root in listOf("user_de/0", "user/0", "data")) {
+            for (app in File(guestDir(vm.id), "rootless/data/$root").listFiles().orEmpty()) {
+                File(app, "code_cache").listFiles { f -> f.name.endsWith(".shaders_cache") }?.forEach { it.delete() }
+            }
+        }
+        mark.parentFile?.mkdirs()
+        mark.writeText(now)
     }
 
     private fun versionCode() = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
@@ -772,9 +804,9 @@ class ModernEngine(
         while (true) {
             val ram = ProcUtil.pssBytes(ProcUtil.descendants(android.os.Process.myPid()) + android.os.Process.myPid())
             emit(Health(fps = -1, tempC = host.tempC(), ramBytes = ram, throttled = false))
-            delay(3000)
+            delay(5000)
         }
-    }
+    }.flowOn(Dispatchers.IO) // reads every guest process in /proc: not on the thread that carries input
 
     override suspend fun reconnect(vm: VmConfig) = state.value is VmState.Running
 

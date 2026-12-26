@@ -39,6 +39,7 @@ import app.nestbox.ui.components.ChoiceChip
 import app.nestbox.ui.components.InfoRow
 import app.nestbox.ui.components.KeyValueRow
 import app.nestbox.ui.components.NbIcon
+import app.nestbox.ui.components.VersionBadge
 import app.nestbox.ui.components.NbIcons
 import app.nestbox.ui.components.NbToggle
 import app.nestbox.ui.components.PrimaryButton
@@ -101,7 +102,7 @@ fun WizardScreen(vm: AppViewModel, nav: NavHostController) {
                             vm.editDraft { it.copy(rom = r.id) }
                             if (isImport) importPicker.launch(arrayOf("*/*"))
                         }) {
-                            NbIcon(NbIcons.rom(r.id), 22.dp, if (sel) Nb.Accent else Nb.Text3)
+                            VersionBadge(r)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(r.name, style = ui(Nb.T15, 500))

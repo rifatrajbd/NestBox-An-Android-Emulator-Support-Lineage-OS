@@ -9,8 +9,13 @@ Wayondroid's source with its own patches (scripts/build_tawcroot.sh, scripts/bui
 Usage:  python -I scripts/fetch_engines.py [download-dir]
         bash scripts/build_tawcroot.sh <wayondroid-a45f80b-source> <ndk-28.2.13676358>
         bash scripts/build_helper.sh <wayondroid-a45f80b-source> <android-sdk>
+        bash scripts/build_gpu_server.sh <wayondroid-a45f80b-source> <ndk-28.2.13676358>
+
+The GPU driver and renderer are corrected in place here (scripts/patch_vk_sync.py and
+scripts/patch_gfxstream.py). The last command replaces the GPU server with NestBox's build.
 """
 import hashlib
+import subprocess
 import sys
 import urllib.request
 import zipfile
@@ -60,6 +65,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     w = fetch(*WAYONDROID, dl / "wayondroid-debug.apk")
     extract(w, WAYONDROID_LIBS)
+    for patch in ("patch_vk_sync.py", "patch_gfxstream.py"):
+        subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / patch)], check=True)
     print(f"wrote {len(WAYONDROID_LIBS)} libraries to {OUT}")
 
 

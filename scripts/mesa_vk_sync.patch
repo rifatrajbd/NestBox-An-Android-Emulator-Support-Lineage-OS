@@ -1,0 +1,84 @@
+The source form of scripts/patch_vk_sync.py, for Mesa 25.3.6 (MIT). NestBox ships Wayondroid's
+prebuilt driver with that patch applied to the binary; this file has not been built itself.
+
+--- a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
++++ b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+@@ -4817,14 +4817,14 @@
+         auto& info = it->second;
+         if (!info.external) continue;
+ 
+-#if GFXSTREAM_ENABLE_GUEST_GOLDFISH
+         if (info.syncFd && *info.syncFd >= 0) {
+             MESA_TRACE_SCOPE("%s: resetting fence. make fd -1\n", __func__);
++#if GFXSTREAM_ENABLE_GUEST_GOLDFISH
+             goldfish_sync_signal(*info.syncFd);
++#endif
+             mSyncHelper->close(*info.syncFd);
+         }
+         info.syncFd.reset();
+-#endif
+     }
+ 
+     return res;
+@@ -4861,13 +4861,13 @@
+ 
+     auto& info = it->second;
+ 
+-#if GFXSTREAM_ENABLE_GUEST_GOLDFISH
+     if (info.syncFd && *info.syncFd >= 0) {
+         MESA_TRACE_SCOPE("%s: previous sync fd exists, close it\n", __func__);
++#if GFXSTREAM_ENABLE_GUEST_GOLDFISH
+         goldfish_sync_signal(*info.syncFd);
++#endif
+         mSyncHelper->close(*info.syncFd);
+     }
+-#endif
+ 
+     if (pImportFenceFdInfo->fd < 0) {
+         MESA_TRACE_SCOPE("%s: import -1, set to -1 and exit\n", __func__);
+@@ -5040,7 +5040,8 @@
+ 
+         std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+         // syncHelper works in milliseconds
+-        mSyncHelper->wait(fd, DIV_ROUND_UP(timeout, 1000));
++        const uint64_t milliseconds = timeout / 1000000 + 1;
++        mSyncHelper->wait(fd, milliseconds > INT_MAX ? INT_MAX : (int)milliseconds);
+         std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now();
+ 
+         uint64_t timeTaken =
+--- a/src/gfxstream/guest/platform/kumquat/VirtGpuKumquatSync.cpp
++++ b/src/gfxstream/guest/platform/kumquat/VirtGpuKumquatSync.cpp
+@@ -7,29 +7,15 @@
+ 
+ #include <unistd.h>
+ 
++#include "util/libsync.h"
++
+ namespace gfxstream {
+ 
+ VirtGpuKumquatSyncHelper::VirtGpuKumquatSyncHelper() {}
+ 
+ int VirtGpuKumquatSyncHelper::wait(int syncFd, int timeoutMilliseconds) {
+-    (void)timeoutMilliseconds;
+-    // So far, syncfds are EventFd in the Kumquat layer. This may change
+-    uint64_t count = 1;
+-    ssize_t bytes_read = read(syncFd, &count, sizeof(count));
+-
+-    if (bytes_read < 0) {
+-        return bytes_read;
+-    }
+-
+-    // A successful read decrements the eventfd's counter to zero.  In
+-    // case the eventfd is waited on again, or a dup is waited on, we
+-    // have to write to the eventfd for the next read.
+-    ssize_t bytes_written = write(syncFd, &count, sizeof(count));
+-    if (bytes_written < 0) {
+-        return bytes_written;
+-    }
+-
+-    return 0;
++    // An eventfd from the Kumquat layer, or a sync file from the GPU
++    return sync_wait(syncFd, timeoutMilliseconds);
+ }
+ 
+ int VirtGpuKumquatSyncHelper::dup(int syncFd) { return ::dup(syncFd); }

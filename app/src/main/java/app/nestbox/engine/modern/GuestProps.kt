@@ -47,7 +47,7 @@ object GuestProps {
      * Settings > Apps can enable them again). A machine tuned by an older version only gets
      * [TUNE_SHELL]: the user may have changed the rest since.
      */
-    const val TUNED_VERSION = "9"
+    const val TUNED_VERSION = "11"
     val TUNE_SHELL: String = (
         // "NestBox 16", unless the user named the machine's phone already
         listOf("case \"${"$"}(settings get global device_name)\" in null|*[Ww]ay[Dd]roid*|\"${"$"}(getprop ro.product.model)\") " +
@@ -69,8 +69,13 @@ object GuestProps {
             // tried it on Android 10 about 60 times a second. Its own override: no address, no update.
             ("am broadcast -a com.google.gservices.intent.action.GSERVICES_OVERRIDE " +
             "-n 'com.google.android.gsf/.gservices.GservicesProvider${"$"}OverrideReceiver' --es update_url '' >/dev/null 2>&1") +
-            // Each is a convenience: having run is what counts, not the last one's result
-            "exit 0"
+            // Android 10's Play services rate open Wi-Fi networks, and here they log that without end: with
+            // the system answering, over a whole core. -1 is Android's own "never"; the loop ends with its process.
+            ("[ \"${"$"}(getprop ro.build.version.sdk)\" != 29 ] || { settings put global network_recommendations_enabled -1; " +
+            "kill ${"$"}(pidof com.google.android.gms.persistent); } >/dev/null 2>&1") +
+            // The rest is a convenience, but without "setup finished" apps can't be left with Home. Android writes
+            // settings down some seconds later: a machine closed before that does all this again at its next start.
+            ("sleep 4; [ \"${"$"}(settings get global device_provisioned)${"$"}(settings get secure user_setup_complete)\" = 11 ]")
         ).joinToString("; ")
     val FIRST_BOOT_SHELL: String get() = (
         listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
@@ -106,6 +111,7 @@ object GuestProps {
     ) {
         guest.mkdirs()
         val props = (if (lowMemory) LOW_MEMORY else emptyList()) + rom.props + Spoof.bootProps(vm.spoof, rom.sdk) +
+            Spoof.serial(vm.id, vm.spoof).let { listOf("ro.serialno=$it", "ro.boot.serialno=$it") } +
             // Recording video: the ROMs lack the old codec service it would use
             "debug.stagefright.c2inputsurface=-1" +
             "ro.debuggable=0" // as on a sold phone; apps take 1 for a rooted one
@@ -121,7 +127,7 @@ object GuestProps {
             (if (vm.root) emptyList() else listOf(SU, ROOT_APP)) +
             BLUETOOTH + "/system/product/app/Magisk" // preloaded by a development build; it has no boot image to work with here
         File(guest, "nestbox.remove").writeText(remove.joinToString(NL, postfix = NL))
-        File(guest, "nestbox.net").writeText(Spoof.netConfig(vm.spoof))
+        File(guest, "nestbox.net").writeText(Spoof.netConfig(vm.id, vm.spoof))
         // Left by older versions
         File(guest, "nestbox.compat-q").delete()
 
@@ -135,6 +141,8 @@ object GuestProps {
         // For the camera driver (scripts/guest_camera): what this phone has. Its interface is Android 13's
         if (rom.sdk >= 33) File(files, "system/etc/nestbox-cameras").apply { parentFile?.mkdirs() }.writeText(cameras)
         else for (f in CAMERA_DRIVER) File(files, f).delete()
+        // Android 17 plays no video or sound without it (never opened, only looked for)
+        if (rom.sdk >= 37) File(files, "dev/ion").apply { parentFile?.mkdirs() }.writeText("")
         if (!vm.root) File(files, ROOT_APP.removePrefix("/")).deleteRecursively()
         val nbsu = File(libDir, "libnbsu.so")
         if (nbsu.isFile) {

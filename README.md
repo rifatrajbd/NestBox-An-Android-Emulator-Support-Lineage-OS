@@ -11,19 +11,20 @@
 [![Telegram](https://img.shields.io/badge/Telegram-nestboxos-26A5E4?logo=telegram&logoColor=white)](https://t.me/nestboxos)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-rhneon-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/rhneon)
 [![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](#-device-compatibility)
-[![Guest](https://img.shields.io/badge/machines-Android%2010%20%C2%B7%2013%20%C2%B7%2016-1f2f4d)](#-engine)
+[![Guest](https://img.shields.io/badge/machines-Android%2010%20%C2%B7%2013%20%C2%B7%2016%20%C2%B7%2017-1f2f4d)](#-engine)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL_v3-blue.svg)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS?style=flat&logo=github&color=ffb300)](https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/stargazers)
 
 </div>
 
 NestBox runs full Android machines inside a normal app, in the style of VMOS. It boots
-**Android 16, 13 and 10** on the phone's own hardware, and is tuned to survive
+**Android 17, 16, 13 and 10** on the phone's own hardware, and is tuned to survive
 Xiaomi's HyperOS, which closes background apps aggressively.
 
 > [!NOTE]
-> **New in 0.8.8: Android 16 Lite downloads much faster**, from NestBox's own GitHub. Machine cards show
-> the machine's last screen with GPU acceleration too.
+> **New in 0.8.9: Android 17**, with or without Google Play. Every system is faster and draws on the GPU,
+> Android 10 too, and GPU acceleration now also supports phones with older Vulkan 1.1 drivers (many MediaTek ones).
+> Video recording and playback work in Android 13 + Google, which has a new, smaller system.
 
 **News, help and feedback: [t.me/nestboxos](https://t.me/nestboxos)** · **Support NestBox: [buymeacoffee.com/rhneon](https://buymeacoffee.com/rhneon)** ☕
 
@@ -48,10 +49,10 @@ Xiaomi's HyperOS, which closes background apps aggressively.
 ## ✨ Features
 
 - **No root needed** — machines run as normal app processes on the phone's own kernel
-- **Android 16 Lite** and **Android 13 Lite** (no Google), **Android 13 with Google Play**, and **Android 10 with Google Play** (for older apps, software rendering)
-- **Camera** in Android 13 and 16 machines
+- **Android 17, 13 and 10 with Google Play**, and **Android 17, 16 and 13 Lite** without Google
+- **Camera and video** in Android 13, 16 and 17 machines
 - **540×1200 screen size** for low-end phones, up to 1080×2400
-- **GPU acceleration** on the phone's own Vulkan driver (Adreno tested); where the driver fails (Mali so far), the machine restarts with software rendering by itself
+- **GPU acceleration** on the phone's own Vulkan driver in every system, on Vulkan 1.1 or newer; where a driver fails, the machine restarts with software rendering by itself
 - **Full-screen machines, VMOS-style** — no controls on top; tap with **three fingers** to minimize
 - **Machine cards** keep the last screen with **Enter** and **Power off**
 - **Several machines at once**, each in its own process with a Stop notification
@@ -66,22 +67,23 @@ Xiaomi's HyperOS, which closes background apps aggressively.
 - **Transfer** — copy installed phone apps (split APKs too) or any APK into a machine, and a
   shared folder: phone `/sdcard/Nestbox` ↔ guest `/sdcard/Host`
 - **Spoof** — region (time zone, language, carrier), device model, and location (Android 12+)
+- **Device IDs** — each machine has its own made-up serial number, Android ID, MAC and IP address, never the phone's; change any of them, or all at once
 
 ## 🧩 Engine
 
 Machines run on the **NestBox engine**: a complete Android, with no root and no PC, inside a normal app.
 What we have built and tuned in it:
 
-- **More than one Android version:** 16 Lite, 13 with or without Google Play, and 10 with Google Play
-- **Boots on more phones:** falls back to software drawing by itself where the GPU driver fails, and copes with phones that limit socket buffers
+- **More than one Android version:** 17 and 13 with or without Google Play, 16 Lite, and 10 with Google Play
+- **Boots on more phones:** fills in what older Vulkan drivers lack, falls back to software drawing by itself where a driver fails, and copes with phones that limit socket buffers
 - **Faster machines:** a shorter path for the messages Android's own parts send each other, no freeze after boot, and downloads in several parts at once
 - **Made for HyperOS:** guided Xiaomi setup, the 32-process limit lifted on the phone itself, and Resume after a kill
 - **Machine tools:** root switch, app and file transfer, spoofing, presets and low memory mode
 
 | | |
 |---|---|
-| Android versions | Android 16 Lite · Android 13 + Google · Android 13 Lite · Android 10 + Google · or your own `.vrom` file |
-| Download | 1.1 GB (Android 16 Lite) · 0.9 GB (Android 13) · 0.7 GB (Android 13 Lite) · 0.8 GB (Android 10) |
+| Android versions | Android 17 + Google · Android 17 Lite · Android 16 Lite · Android 13 + Google · Android 13 Lite · Android 10 + Google · or your own `.vrom` file |
+| Download | 1.4 GB (Android 17 + Google) · 1.1 GB (Android 17 Lite, 16 Lite) · 0.9 GB (Android 13 + Google) · 0.7 GB (Android 13 Lite) · 0.8 GB (Android 10) |
 | Storage per machine | ~6 GB |
 | Machines at once | several |
 
@@ -89,9 +91,9 @@ What we have built and tuned in it:
 
 | Phone | Status |
 |---|---|
-| Redmi Note 14 Pro+ · Snapdragon 7s Gen 3 · Adreno 810 · HyperOS 3 (Android 16) | ✅ Android 16, 13 and 10 boot and run |
+| Redmi Note 14 Pro+ · Snapdragon 7s Gen 3 · Adreno 810 · HyperOS 3 (Android 16) | ✅ Android 17, 16, 13 and 10 boot and run, all on the GPU |
 | Other Snapdragon (Adreno) phones | ❔ untested, expected to work |
-| MediaTek / Exynos (Mali) phones | ❔ untested; GPU path not tried |
+| MediaTek / Exynos (Mali) phones | 🧪 GPU problems reported before 0.8.9 were fixed using a simulated Mali driver; not yet confirmed on a real phone. [Tell us how it goes](https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/issues) |
 | x86_64 emulators | 🧪 demo engine only (UI testing) |
 
 **Minimum:** arm64 phone, Android 10, 6 GB RAM, 8 GB free storage.
@@ -138,8 +140,8 @@ Allow notifications and storage when asked; storage is only used for boot logs.
 ## 🚀 Using NestBox
 
 - **New machine** → system → preset and resolution → features → **Create and start**.
-- The first start downloads and unpacks the system. To skip the download, copy the `.vrom` to the
-  phone's **Download** or **Nestbox/roms** folder first; NestBox finds it by size and checksum.
+- The first start downloads and unpacks the system. To skip the download, copy the system's files
+  to the phone's **Download** or **Nestbox/roms** folder first; NestBox finds them by size and checksum.
   The first Android 13 boot takes several minutes while it compiles apps; later boots are much faster.
 - **Inside a machine:** the phone's back gesture goes to the guest. **Tap with three fingers** (or
   press Home) to minimize.
@@ -155,7 +157,8 @@ Allow notifications and storage when asked; storage is only used for boot logs.
 `su`, inside the machine only, through NestBox's own `su`.
 
 **Spoof** (machine card › Spoof › Apply to machine): region and location apply right away on a
-running machine; the device model and the language apply from its next start. Location needs
+running machine; the device model, the language and the serial number apply from its next start. Tap a row under
+**Device IDs** to type your own value or get a random one. Location needs
 Android 12 or later in the guest.
 
 **Using less memory:** choose the **Balanced** preset and **720×1600**, and turn **Low memory mode**
@@ -196,7 +199,7 @@ Recents, and keep the phone cool: it throttles when hot.
 Apps that check Play Integrity or detect virtual environments will not run in any rootless VM.
 </details>
 
-**Known gaps:** no camera or GPU in Android 10, no 32-bit guest apps on phones without a 32-bit mode.
+**Known gaps:** no camera in Android 10; no 32-bit apps in Android 13 and 17, or on phones without a 32-bit mode.
 
 ## 🗺 Roadmap
 
@@ -213,7 +216,9 @@ Apps that check Play Integrity or detect virtual environments will not run in an
 - [ ] Snapshots, `.nbx` export and import, repair and factory reset
 - [ ] Health monitor and thermal throttling
 - [x] Android 16 Lite
-- [x] Camera inside Android 13 and 16
+- [x] Android 17, with and without Google Play
+- [x] Camera inside Android 13, 16 and 17
+- [x] GPU acceleration in Android 10
 - [ ] Android 16 with Google Play
 - [ ] Android 11, 12, 14 and 15
 
@@ -244,7 +249,7 @@ the MIT-licensed tawcroot for some Android versions, and a few separate add-on p
 build from this source is meant for Android 13. NestBox uses these open-source projects:
 
 - [Wayondroid](https://github.com/yoro1836/wayondroid) — the base the engine was developed from (GPL-3.0; its tawcroot runtime is MIT)
-- [Waydroid](https://waydro.id) and [LineageOS](https://lineageos.org) — the Android 10, 13 and 16 system images (16 by [WayDroid-ATV](https://github.com/WayDroid-ATV), shared here with the author's permission)
+- [Waydroid](https://waydro.id) and [LineageOS](https://lineageos.org) — the Android 10, 13, 16 and 17 system images (16 by [WayDroid-ATV](https://github.com/WayDroid-ATV), shared here with the author's permission; 17 by [webOS-ports](https://github.com/webOS-ports/waydroid-images))
 - [libadb-android](https://github.com/MuntashirAkon/libadb-android), [Conscrypt](https://github.com/google/conscrypt)
 - Fonts: Roboto Flex and JetBrains Mono (SIL Open Font License)
 

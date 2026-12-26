@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -110,6 +112,7 @@ class ServiceEngine(private val context: Context, private val settings: () -> Ap
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             remote = Messenger(service)
             send(VmProtocol.MSG_REGISTER)
+            post(VmProtocol.MSG_WATCH, null, if (healthFlow(vmId).subscriptionCount.value > 0) 1 else 0)
             // A display that was attached before the service answered.
             pendingSurface.remove(vmId)?.let { post(VmProtocol.MSG_SURFACE, it) }
         }
@@ -246,7 +249,14 @@ class ServiceEngine(private val context: Context, private val settings: () -> Ap
 
     override fun state(vmId: String): StateFlow<VmState> = stateFlow(vmId)
 
+    /** The machine measures itself only while someone collects this. */
     override fun health(vmId: String): Flow<Health> = healthFlow(vmId)
+        .onStart { main.post { watchHealth(vmId) } }
+        .onCompletion { main.post { watchHealth(vmId) } }
+
+    private fun watchHealth(vmId: String) {
+        links[vmId]?.post(VmProtocol.MSG_WATCH, null, if (healthFlow(vmId).subscriptionCount.value > 0) 1 else 0)
+    }
 
     override suspend fun installApk(vmId: String, apks: List<File>): Result<String> =
         request(vmId, VmProtocol.OP_INSTALL, 300_000) { putStringArrayList("files", ArrayList(apks.map { it.path })) }

@@ -1,0 +1,469 @@
+NestBox's changes to the GPU server (vine_kumquat: Wayondroid a45f80b, rutabaga_gfx 2f0c6a5 with its patches), MIT/BSD
+as the files they change. Built by scripts/build_gpu_server.sh.
+
+- A client that disconnects has its contexts and resources released. They stayed, with their
+  renderer threads, for as long as the machine ran.
+- The reference to the AHardwareBuffer behind a block of mapped memory is released once its
+  descriptor is exported. Each block an app ever mapped was kept.
+- A crash writes where it happened to the log, also from gfxstream's threads (they block every signal).
+- Mali phones: memory is shared through the file that holds it, not through the allocator's notes
+  in front of it, which the guest can't map.
+- Buffer formats the phone's driver can't share are found at the start, in a second process, and
+  refused. Before, the first one the guest asked for (R8 on Mali-G615) ended the server.
+- Phones with Vulkan 1.1 (Mali-G52, older Adreno): the renderer reaches the driver through
+  scripts/nb_vk.c, which has the newer functions the guest uses. Without them the server ended
+  with the first thing Android drew.
+
+--- a/deps/rutabaga_gfx/kumquat/server/src/kumquat.rs
++++ b/deps/rutabaga_gfx/kumquat/server/src/kumquat.rs
+@@ -20,6 +20,7 @@
+ use rutabaga_gfx::ResourceCreate3D;
+ use rutabaga_gfx::Transfer3D;
+ 
++use crate::kumquat_gpu::format_refused;
+ use crate::kumquat_gpu::KumquatGpu;
+ use crate::kumquat_gpu::KumquatGpuConnection;
+ use crate::kumquat_gpu::KumquatGpuResult;
+@@ -87,6 +88,8 @@
+         let mut reply = [0u8; 8];
+         let mut status: i32 = 0;
+         match word(&buf, 0) {
++            // nestbox: only textures; plain memory (target 0) has a format just for show
++            GRALLOC_ALLOC if word(&buf, 1) != 0 && format_refused(word(&buf, 2)) => status = -22,
+             GRALLOC_ALLOC => {
+                 let create = ResourceCreate3D {
+                     target: word(&buf, 1),
+@@ -266,6 +269,9 @@
+ 
+                             if hung_up {
+                                 self.wait_ctx.delete(gpu_conn.as_borrowed_descriptor())?;
++                                if let Some(ref mut kumquat_gpu) = self.kumquat_gpu_opt {
++                                    gpu_conn.release(kumquat_gpu);
++                                }
+                                 o.remove_entry();
+                             }
+                         }
+--- a/deps/rutabaga_gfx/kumquat/server/src/kumquat_gpu/mod.rs
++++ b/deps/rutabaga_gfx/kumquat/server/src/kumquat_gpu/mod.rs
+@@ -7,6 +7,8 @@
+ use std::collections::BTreeSet as Set;
+ use std::os::raw::c_void;
+ use std::path::Path;
++use std::sync::atomic::AtomicBool;
++use std::sync::atomic::Ordering;
+ use std::sync::Arc;
+ use std::sync::Mutex;
+ 
+@@ -42,6 +44,33 @@
+ 
+ const SNAPSHOT_DIR: &str = "/tmp/";
+ 
++/// nestbox: whether the AHardwareBuffer now being exported is still
++/// gfxstream's (a buffer or color buffer resource). Exported device
++/// memory comes with a reference that the export callback must release.
++pub static EXPORT_BORROWED: AtomicBool = AtomicBool::new(false);
++
++/// nestbox: texture formats (virgl's numbers) the host's driver can't make a buffer of
++pub static REFUSED_FORMATS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
++
++/// Waits for the answer: the first buffers come seconds after the start
++pub fn format_refused(format: u32) -> bool {
++    let end = std::time::Instant::now() + std::time::Duration::from_secs(12);
++    while REFUSED_FORMATS.get().is_none() && std::time::Instant::now() < end {
++        std::thread::sleep(std::time::Duration::from_millis(5));
++    }
++    REFUSED_FORMATS.get().is_some_and(|r| r.contains(&format))
++}
++
++/// nestbox: the blob a gfxstreamResourceCreate3d command announces. Its id is
++/// what ties them: an app's threads may create other blobs in between.
++fn announced_blob(cmd: &[u8]) -> Option<u64> {
++    const GFXSTREAM_RESOURCE_CREATE_3D: u32 = 0xa003;
++    if !cmd.starts_with(&GFXSTREAM_RESOURCE_CREATE_3D.to_le_bytes()) {
++        return None;
++    }
++    Some(u64::from_le_bytes(cmd.get(48..56)?.try_into().ok()?))
++}
++
+ #[sorted]
+ #[non_exhaustive]
+ #[derive(Error, Debug)]
+@@ -68,6 +97,10 @@
+ 
+ pub struct KumquatGpuConnection {
+     stream: KumquatStream,
++    // nestbox: the contexts this client made and has not destroyed
++    contexts: Set<u32>,
++    // nestbox: announced blobs (context, blob id) that are resources (EXPORT_BORROWED)
++    create_3d: Set<(u32, u64)>,
+ }
+ 
+ pub struct KumquatGpuResource {
+@@ -142,12 +175,46 @@
+         self.id_allocator += 1;
+         self.id_allocator
+     }
++
++    /// nestbox: detaches a context's resources, frees the ones no other
++    /// context has, then destroys it. In this order gfxstream ends the
++    /// context's rings on its cleanup thread, not on the caller's.
++    fn release_context(&mut self, ctx_id: u32) {
++        let ids: Vec<u32> = self
++            .resources
++            .iter()
++            .filter(|(_, r)| r.attached_contexts.contains(&ctx_id))
++            .map(|(id, _)| *id)
++            .collect();
++        for id in ids {
++            let _ = self.rutabaga.context_detach_resource(ctx_id, id);
++            let Some(resource) = self.resources.get_mut(&id) else {
++                continue;
++            };
++            resource.attached_contexts.remove(&ctx_id);
++            if resource.attached_contexts.is_empty() {
++                self.gralloc_free(id);
++            }
++        }
++        let _ = self.rutabaga.destroy_context(ctx_id);
++    }
+ }
+ 
+ impl KumquatGpuConnection {
+     pub fn new(connection: Tube) -> KumquatGpuConnection {
+         KumquatGpuConnection {
+             stream: KumquatStream::new(connection),
++            contexts: Default::default(),
++            create_3d: Default::default(),
++        }
++    }
++
++    /// nestbox: frees what a client that is gone left behind. An app that
++    /// is killed says no goodbye; without this its contexts, their render
++    /// threads and its buffers stayed until the server ended.
++    pub fn release(&mut self, kumquat_gpu: &mut KumquatGpu) {
++        for ctx_id in std::mem::take(&mut self.contexts) {
++            kumquat_gpu.release_context(ctx_id);
+         }
+     }
+ 
+@@ -208,6 +275,7 @@
+                         cmd.context_init,
+                         context_name.as_deref(),
+                     )?;
++                    self.contexts.insert(context_id);
+ 
+                     let resp = kumquat_gpu_protocol_ctrl_hdr {
+                         type_: KUMQUAT_GPU_PROTOCOL_RESP_CONTEXT_CREATE,
+@@ -217,6 +285,7 @@
+                     self.stream.write(KumquatGpuProtocolWrite::Cmd(resp))?;
+                 }
+                 KumquatGpuProtocol::CtxDestroy(ctx_id) => {
++                    self.contexts.remove(&ctx_id);
+                     kumquat_gpu.rutabaga.destroy_context(ctx_id)?;
+                 }
+                 KumquatGpuProtocol::CtxAttachResource(cmd) => {
+@@ -288,7 +357,7 @@
+                     kumquat_gpu.resources.insert(
+                         resource_id,
+                         KumquatGpuResource {
+-                            attached_contexts: Default::default(),
++                            attached_contexts: Set::from([cmd.ctx_id]),
+                             mapping: Some(mapping),
+                         },
+                     );
+@@ -361,6 +430,9 @@
+                     event.signal()?;
+                 }
+                 KumquatGpuProtocol::CmdSubmit3d(cmd, mut cmd_buf, fence_ids) => {
++                    if let Some(blob_id) = announced_blob(&cmd_buf) {
++                        self.create_3d.insert((cmd.ctx_id, blob_id));
++                    }
+                     kumquat_gpu.rutabaga.submit_command(
+                         cmd.ctx_id,
+                         &mut cmd_buf[..],
+@@ -433,6 +505,8 @@
+                         None,
+                     )?;
+ 
++                    let borrowed = self.create_3d.remove(&(cmd.ctx_id, cmd.blob_id));
++                    EXPORT_BORROWED.store(borrowed, Ordering::Relaxed);
+                     let handle = kumquat_gpu.rutabaga.export_blob(resource_id)?;
+                     let handle = MesaHandle::try_from(handle)?;
+ 
+@@ -536,6 +610,25 @@
+ // guest-shared backing for CPU access, attached to no context: it lives
+ // until every guest copy of its lifetime socket is closed.
+ impl KumquatGpu {
++    /// nestbox: makes a small texture as the guest's gralloc would
++    pub fn gralloc_try(&mut self, format: u32) -> KumquatGpuResult<()> {
++        let create = ResourceCreate3D {
++            target: 2,           // PIPE_TEXTURE_2D
++            format,
++            bind: 1 << 1 | 1 << 3, // render target, sampler view
++            width: 4,
++            height: 4,
++            depth: 1,
++            array_size: 1,
++            last_level: 0,
++            nr_samples: 0,
++            flags: 0,
++        };
++        let (id, _) = self.gralloc_alloc(create, 4096)?;
++        self.gralloc_free(id);
++        Ok(())
++    }
++
+     pub fn gralloc_alloc(
+         &mut self,
+         create: ResourceCreate3D,
+--- a/gpu/kumquat/src/main.rs
++++ b/gpu/kumquat/src/main.rs
+@@ -14,6 +14,10 @@
+ use std::os::raw::c_int;
+ 
+ use kumquat_virtio::kumquat::KumquatBuilder;
++use kumquat_virtio::kumquat_gpu::{KumquatGpu, EXPORT_BORROWED, REFUSED_FORMATS};
++
++// Needs /dev/udmabuf, which apps may not open; FATAL when it fails
++const FEATURES: &str = "VulkanAllocateHostVisibleAsUdmabuf:disabled";
+ 
+ #[repr(C)]
+ struct NativeHandle {
+@@ -52,16 +56,124 @@
+     (!sym.is_null()).then(|| unsafe { std::mem::transmute::<*mut libc::c_void, GetNativeHandle>(sym) })
+ }
+ 
++/// nestbox: which of a buffer's files is its memory. The first one on Adreno; Mali phones put a
++/// read-only one with the allocator's own notes ("gralloc_extra") in front, which the guest can't
++/// map. So: the first that can be written and is big enough. None: the first, as always.
++fn memory_fd(fds: &[c_int], size: i64) -> usize {
++    fds.iter()
++        .position(|&fd| unsafe {
++            let flags = libc::fcntl(fd, libc::F_GETFL);
++            flags >= 0
++                && flags & libc::O_ACCMODE == libc::O_RDWR
++                && libc::lseek(fd, 0, libc::SEEK_END) >= size
++                && !std::fs::read_to_string(format!("/proc/self/fdinfo/{fd}")).is_ok_and(|i| i.contains("gralloc_extra"))
++        })
++        .unwrap_or(0)
++}
++
++/// Bytes of a buffer made for plain memory (AHARDWAREBUFFER_FORMAT_BLOB: its width); 1 if not known
++fn blob_size(ahb: i64) -> i64 {
++    type Describe = unsafe extern "C" fn(*const libc::c_void, *mut [u32; 10]);
++    static DESCRIBE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++    let f = *DESCRIBE.get_or_init(|| nativewindow(c"AHardwareBuffer_describe") as usize);
++    let mut desc = [0u32; 10]; // width, height, layers, format, usage (64 bits), stride, reserved
++    if f != 0 {
++        unsafe { std::mem::transmute::<usize, Describe>(f)(ahb as *const libc::c_void, &mut desc) };
++    }
++    if desc[3] == 0x21 { desc[0] as i64 } else { 1 }
++}
++
+ /// Host-visible memory is an AHB; the guest maps its gralloc dmabuf.
+ fn ahb_export(ahb: i64) -> Result<i32, ()> {
++    static TOLD: std::sync::Once = std::sync::Once::new();
+     let get = get_native_handle().ok_or(())?;
+     let nh = unsafe { get(ahb as *const libc::c_void) };
+-    if nh.is_null() || unsafe { (*nh).num_fds } < 1 {
+-        return Err(());
+-    }
+-    let fd = unsafe { *(*nh).data.as_ptr() };
+-    let dup = unsafe { libc::dup(fd) };
++    let dup = if nh.is_null() || unsafe { (*nh).num_fds } < 1 {
++        -1
++    } else {
++        let fds = unsafe { std::slice::from_raw_parts((*nh).data.as_ptr(), (*nh).num_fds as usize) };
++        let i = memory_fd(fds, blob_size(ahb));
++        TOLD.call_once(|| eprintln!("vine_kumquat: buffers have {} files, memory is file {}", fds.len(), i));
++        unsafe { libc::dup(fds[i]) }
++    };
++    // nestbox: device memory's AHB comes with a reference, now ours. Kept,
++    // it held every block of memory an app ever mapped.
++    if !EXPORT_BORROWED.load(std::sync::atomic::Ordering::Relaxed) {
++        let release = nativewindow(c"AHardwareBuffer_release");
++        if !release.is_null() {
++            unsafe { std::mem::transmute::<*mut libc::c_void, Release>(release)(ahb as *mut libc::c_void) };
++        }
++    }
+     if dup < 0 { Err(()) } else { Ok(dup) }
++}
++
++/// nestbox: the buffer formats of the guest's gralloc (gralloc_gpu.c), as virgl numbers. The first
++/// one, RGBA, no phone can do without.
++const FORMATS: [u32; 6] = [67, 134, 7, 8, 94, 64];
++
++/// Some drivers can't share an image of every format (R8 on Mali-G615), and gfxstream ends the whole
++/// server over it. So the server asks for one of each in a second process, `--formats`, which may
++/// die: what it didn't get is refused, and Android draws with another format.
++fn try_formats(from: usize) {
++    unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
++    for sig in CRASHES {
++        unsafe { libc::signal(sig, libc::SIG_DFL) };
++    }
++    let Ok(mut gpu) = KumquatGpu::new("gfxstream-vulkan".into(), FEATURES.into()) else { return };
++    for format in &FORMATS[from..] {
++        if gpu.gralloc_try(*format).is_ok() {
++            println!("{format}");
++        } else {
++            println!("-{format}");
++        }
++    }
++}
++
++fn refused_formats() -> Vec<u32> {
++    let mut refused = Vec::new();
++    let mut from = 0;
++    while from < FORMATS.len() {
++        let Ok(exe) = std::env::current_exe() else { return Vec::new() };
++        let Ok(mut child) = std::process::Command::new(exe)
++            .args(["--formats", &from.to_string()])
++            .stdin(std::process::Stdio::null())
++            .stdout(std::process::Stdio::piped())
++            .stderr(std::process::Stdio::null())
++            .spawn()
++        else {
++            return Vec::new();
++        };
++        // A driver that hangs is no reason to keep the guest waiting
++        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
++        let done = loop {
++            match child.try_wait() {
++                Ok(Some(_)) => break true,
++                Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(20)),
++                _ => break false,
++            }
++        };
++        if !done {
++            let _ = child.kill();
++            let _ = child.wait();
++            eprintln!("vine_kumquat: no answer about buffer formats");
++            return refused;
++        }
++        let mut out = String::new();
++        if let Some(mut o) = child.stdout.take() {
++            let _ = std::io::Read::read_to_string(&mut o, &mut out);
++        }
++        let answers: Vec<&str> = out.split_whitespace().collect();
++        refused.extend(answers.iter().filter_map(|a| a.strip_prefix('-')?.parse::<u32>().ok()));
++        from += answers.len();
++        if from < FORMATS.len() {
++            refused.push(FORMATS[from]); // it died here
++            from += 1;
++        }
++        if refused.contains(&FORMATS[0]) {
++            return Vec::new(); // not about formats: the server itself will tell
++        }
++    }
++    refused
+ }
+ 
+ /// Answers one app connection on the AHB socket until it closes
+@@ -143,9 +255,96 @@
+ 
+ static LOGGER: StderrLog = StderrLog;
+ 
++/// nestbox: the renderer reaches the phone's driver through scripts/nb_vk.c, which knows the names a
++/// driver of Vulkan 1.1 has. Before any thread starts: it is told in the environment.
++fn driver_names() {
++    let Some(lib) = std::env::current_exe().ok().map(|p| p.with_file_name("libnb_vk.so")) else { return };
++    if lib.is_file() {
++        unsafe { std::env::set_var("ANDROID_EMU_VK_LOADER_PATH", lib) };
++    }
++}
++
++/// nestbox: a crash writes where it happened to the log. An app's child gets no tombstone.
++extern "C" fn on_crash(sig: c_int, info: *mut libc::siginfo_t, ctx: *mut libc::c_void) {
++    // A second fault, in here, ends the process with what is written so far
++    unsafe { libc::signal(sig, libc::SIG_DFL) };
++    let m = unsafe { &(*(ctx as *const libc::ucontext_t)).uc_mcontext };
++    let mut name = [0u8; 17];
++    unsafe { libc::prctl(libc::PR_GET_NAME, name.as_mut_ptr()) };
++    let name = CStr::from_bytes_until_nul(&name).unwrap_or(c"?").to_string_lossy();
++    eprintln!("vine_kumquat: crash, signal {} at {:#x}, thread {}", sig, unsafe { (*info).si_addr() } as usize, name);
++    let frame = |pc: usize| {
++        let mut d: libc::Dl_info = unsafe { std::mem::zeroed() };
++        if unsafe { libc::dladdr(pc as *const libc::c_void, &mut d) } == 0 || d.dli_fname.is_null() {
++            return eprintln!("  {:#x}", pc);
++        }
++        let file = unsafe { CStr::from_ptr(d.dli_fname) }.to_string_lossy();
++        let sym = if d.dli_sname.is_null() { "".into() } else { unsafe { CStr::from_ptr(d.dli_sname) }.to_string_lossy() };
++        eprintln!("  {}+{:#x} {}", file.rsplit('/').next().unwrap_or(""), pc - d.dli_fbase as usize, sym);
++    };
++    const ADDR: usize = (1 << 48) - 1; // without a pointer signature
++    frame(m.pc as usize);
++    frame(m.regs[30] as usize & ADDR);
++    let (mut fp, top) = (m.regs[29] as usize, m.sp as usize + (1 << 20));
++    let mut low = m.sp as usize;
++    for _ in 0..40 {
++        if fp < low || fp >= top || fp % 8 != 0 {
++            break;
++        }
++        let [next, lr] = unsafe { *(fp as *const [usize; 2]) };
++        frame(lr & ADDR);
++        low = fp + 16;
++        fp = next;
++    }
++    unsafe { libc::raise(sig) };
++}
++
++/// nestbox: gfxstream blocks every signal in its threads, and the kernel ends a process that faults with
++/// the fault's signal blocked, without a word. Exported (build_gpu_server.sh), so its library calls this one.
++#[no_mangle]
++pub unsafe extern "C" fn pthread_sigmask(how: c_int, set: *const libc::sigset_t, old: *mut libc::sigset_t) -> c_int {
++    type Real = unsafe extern "C" fn(c_int, *const libc::sigset_t, *mut libc::sigset_t) -> c_int;
++    static REAL: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++    let real = *REAL.get_or_init(|| libc::dlsym(libc::RTLD_NEXT, c"pthread_sigmask".as_ptr()) as usize);
++    let real = std::mem::transmute::<usize, Real>(real);
++    if set.is_null() || how == libc::SIG_UNBLOCK {
++        return real(how, set, old);
++    }
++    let mut kept = *set;
++    for sig in CRASHES {
++        libc::sigdelset(&mut kept, sig);
++    }
++    real(how, &kept, old)
++}
++
++const CRASHES: [c_int; 5] = [libc::SIGSEGV, libc::SIGBUS, libc::SIGABRT, libc::SIGILL, libc::SIGTRAP];
++
++fn catch_crashes() {
++    let mut sa: libc::sigaction = unsafe { std::mem::zeroed() };
++    sa.sa_sigaction = on_crash as *const () as usize;
++    sa.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
++    for sig in CRASHES {
++        unsafe { libc::sigaction(sig, &sa, std::ptr::null_mut()) };
++    }
++}
++
+ fn main() {
++    driver_names();
++    let args: Vec<String> = std::env::args().collect();
++    if args.len() == 3 && args[1] == "--formats" {
++        try_formats(args[2].parse().unwrap_or(0).min(FORMATS.len()));
++        // Not through exit handlers: the renderer's threads still run
++        unsafe { libc::_exit(0) };
++    }
++    std::thread::spawn(|| {
++        let refused = refused_formats();
++        if !refused.is_empty() {
++            eprintln!("vine_kumquat: this GPU can't share buffer formats {:?}, the guest uses others", refused);
++        }
++        let _ = REFUSED_FORMATS.set(refused);
++    });
++    catch_crashes();
+     let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Warn));
+-    let args: Vec<String> = std::env::args().collect();
+     if args.len() != 3 && args.len() != 4 {
+         eprintln!("usage: vine_kumquat GPU_SOCKET GRALLOC_SOCKET [AHB_SOCKET]");
+         std::process::exit(2);
+@@ -155,8 +354,7 @@
+     let _ = std::fs::remove_file(&socket);
+     let mut kumquat = match KumquatBuilder::new()
+         .set_capset_names("gfxstream-vulkan".into())
+-        // Needs /dev/udmabuf, which apps may not open; FATAL when it fails
+-        .set_renderer_features("VulkanAllocateHostVisibleAsUdmabuf:disabled".into())
++        .set_renderer_features(FEATURES.into())
+         .set_gpu_socket(Some(socket.clone()))
+         .set_gralloc_socket(Some(args[2].clone()))
+         .build()

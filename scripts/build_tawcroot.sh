@@ -11,7 +11,11 @@
 #           scripts/patch_tawcroot_groups.py (the guest's groups in /proc/<pid>/status)
 #           scripts/patch_tawcroot_net.py (a machine's own MAC address)
 #           scripts/patch_tawcroot_hide.py (root hidden from chosen apps)
-#           and scripts/patch_tawcroot_fda.py (closes binder's file arrays with their message)
+#           scripts/patch_tawcroot_fda.py (closes binder's file arrays with their message)
+#           scripts/patch_tawcroot_kmsg.py (programs do not overwrite each other's boot log)
+#           scripts/patch_tawcroot_wait.py (waiting binder calls are woken alone)
+#           and scripts/patch_tawcroot_kill.py (Android 13 does not kill itself with an app)
+# It also builds binderd, the binder server (MIT too), with scripts/patch_binderd.py as libbinderd.so.
 set -euo pipefail
 
 SRC="$1/tawcroot"
@@ -36,6 +40,9 @@ grep -q nb_put_groups "$SRC/src/namespace.c" || "$PY" -I "$HERE/patch_tawcroot_g
 grep -q nb_own_mac "$SRC/src/netemu.c" || "$PY" -I "$HERE/patch_tawcroot_net.py" "$SRC"
 grep -q nb_hide "$SRC/src/path.c" || "$PY" -I "$HERE/patch_tawcroot_hide.py" "$SRC"
 grep -q nb_fda "$SRC/src/binder.c" || "$PY" -I "$HERE/patch_tawcroot_fda.py" "$SRC"
+grep -q nb_kmsg "$SRC/src/syscalls_fs.c" || "$PY" -I "$HERE/patch_tawcroot_kmsg.py" "$SRC"
+grep -q nb_wait "$SRC/src/binder.c" || "$PY" -I "$HERE/patch_tawcroot_wait.py" "$SRC"
+grep -q nb_kill "$SRC/src/namespace.c" || "$PY" -I "$HERE/patch_tawcroot_kill.py" "$SRC"
 
 SOURCES=(sysv_sem sysv_shm proc_tcp namespace cgroup mounts uts netemu blocking ports main io strings
   filter filter_build handler dispatch rescue path path_scratch path_fold path_orchestrate path_resolve
@@ -71,3 +78,10 @@ done
 if "$BIN/llvm-readelf" -l "$OUT_DIR/libtawcroot.so" | grep -q INTERP; then echo "has PT_INTERP" >&2; exit 1; fi
 cp -f "$OUT_DIR/libtawcroot.so" "$JNI/libtawcroot.so"
 echo "staged $(stat -c %s "$JNI/libtawcroot.so") bytes at jniLibs/arm64-v8a/libtawcroot.so"
+
+grep -q nb_proc_work "$SRC/binderd/binderd.c" || "$PY" -I "$HERE/patch_binderd.py" "$SRC/binderd/binderd.c"
+"${CC[@]}" -std=gnu11 -O2 -Wall -Wextra -Werror -fPIE -pie -ffile-prefix-map="$SRC/=" -I"$SRC/include" \
+  -Wl,-z,max-page-size=16384 -Wl,--build-id=none "$SRC/binderd/binderd.c" -o "$OUT_DIR/binderd"
+"$BIN/llvm-strip" "$OUT_DIR/binderd"
+cp -f "$OUT_DIR/binderd" "$JNI/libbinderd.so"
+echo "staged $(stat -c %s "$JNI/libbinderd.so") bytes at jniLibs/arm64-v8a/libbinderd.so"

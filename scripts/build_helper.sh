@@ -12,6 +12,7 @@
 #          scripts/patch_helper_names.py (NestBox's name for the guest's platform)
 #          scripts/patch_helper_net.py (a machine's own MAC and IP address)
 #          scripts/patch_helper_settings.py (About phone without the ROM's rows)
+#          scripts/patch_helper_software.py (software rendering that starts and draws right)
 #          scripts/patch_wl_sync.py (the display server wakes a client stuck at start)
 #   also builds scripts/nbsu.c (the guest su) as jniLibs/arm64-v8a/libnbsu.so
 set -euo pipefail
@@ -40,6 +41,7 @@ grep -q nb_link_hals "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_
 grep -q nestbox.net "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_net.py" "$SRC"
 grep -q nb_settings.h "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_settings.py" "$SRC"
 grep -q nb_q_ "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_q.py" "$SRC"
+grep -q nb_llvm_cpu "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_software.py" "$SRC"
 grep -q nb_nudge "$SRC/display/wayland/wl_server.cpp" || "$PY" -I "$HERE/patch_wl_sync.py" "$SRC"
 "$CMAKE" -S "$SRC" -B "$OUT" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
@@ -57,6 +59,7 @@ echo "staged $(stat -c %s "$JNI/libvine_wl.so") bytes at jniLibs/arm64-v8a/libvi
 "$BIN/clang" --target=aarch64-linux-android29 -O2 -fPIE -pie -Wall -o "$OUT/nbsu" "$HERE/nbsu.c"
 "$BIN/llvm-strip" -o "$JNI/libnbsu.so" "$OUT/nbsu"
 echo "staged $(stat -c %s "$JNI/libnbsu.so") bytes at jniLibs/arm64-v8a/libnbsu.so"
+[ ! -f "$HERE/helper_local.sh" ] || . "$HERE/helper_local.sh"
 # Separate add-on programs, where present (not part of the public source)
 for c in "$HERE"/nb_*_shim.c; do
   [ -f "$c" ] || continue

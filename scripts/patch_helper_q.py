@@ -123,6 +123,21 @@ bool nb_q_finish(const Layout& l, const PrepOptions& o, bool audio, std::string*
     if (!write_mode(init_dir + "/vine-rootless.rc", rc, 0644, error)) return false;
     if (audio && !remove_if_exists(R + "/vendor/etc/init/android.hardware.audio@2.0-service.rc", error)) return false;
 
+    const std::string vk = R + "/vendor/lib64/hw/vulkan.gfxstream.so";
+    if (o.gpu) {
+        std::string so = read_file(vk).value_or("");
+        const std::string sync("\0libsync.so", 12), q("\0libnbq.so\0", 12);
+        const size_t at = so.find(sync);
+        if (at == std::string::npos) return fail(error, "Android 10's GPU driver could not be set up");
+        so.replace(at, sync.size(), q);
+        if (!write_mode(vk, so, 0644, error) ||
+            !copy_mode(o.lib_dir + "/libnb_q_gpu.so", R + "/vendor/lib64/libnbq.so", 0644, error) ||
+            !symlink_over("egl/libGLESv2_angle.so", R + "/vendor/lib64/libGLESv2_angle.so", error)) return false;
+        const std::string prop = R + "/vendor/waydroid.prop";
+        if (!write_mode(prop, read_file(prop).value_or("") + "service.sf.present_timestamp=0\n"
+                "debug.angle.feature_overrides_enabled=disableProgramBinary\n", 0644, error)) return false;
+    }
+
     const std::string stagefright = R + "/system/lib64/libstagefright.so";
     std::string code = read_file(stagefright).value_or("");
     const std::string no_init("\x53\x02\x80\x12\xe8\x43\x40\xf9\x88\x04\x00\xb5\x35\x00\x00\x14", 16);
@@ -176,11 +191,11 @@ patch("rootless/rootless_prep.cpp", [
      '           (nb_q_angle ? "ro.hardware.egl=angle\\n" : "ro.hardware.egl=swiftshader\\ndebug.hwui.renderer=skiagl\\n") +\n'),
     ('           "ro.opengles.version=196610\\n"\n',
      '           + (nb_q_angle ? "ro.opengles.version=196610\\n" : "ro.opengles.version=196608\\n") +\n'),
-    ("waydroid_prop(o.dpi, o.gpu), 0644", 'waydroid_prop(o.dpi, o.gpu, !is_regular_file(R + "/vendor/lib64/egl/libEGL_swiftshader.so")), 0644'),
+    ("waydroid_prop(o.dpi, o.gpu), 0644", 'waydroid_prop(o.dpi, o.gpu, o.gpu || !is_regular_file(R + "/vendor/lib64/egl/libEGL_swiftshader.so")), 0644'),
     ("bool prepare_rootfs(const Layout& l, const PrepOptions& o, std::string* error) {\n",
      HELPERS + "bool prepare_rootfs(const Layout& l, const PrepOptions& o, std::string* error) {\n"),
-    ("    if (!nb_prepare_packed_apex(l, o, error)) return false;\n",
-     "    if (!nb_prepare_packed_apex(l, o, error) || !nb_q_prepare(l, o, error)) return false;\n"),
+    (" || !nb_prepare_packed_apex(l, o, error)) return false;\n",
+     " || !nb_prepare_packed_apex(l, o, error) || !nb_q_prepare(l, o, error)) return false;\n"),
     ("""                               is_elf32(R + "/vendor/bin/hw/android.hardware.audio.service");
 """, """                               (is_elf32(R + "/vendor/bin/hw/android.hardware.audio.service") ||
                                 is_elf32(R + "/vendor/bin/hw/android.hardware.audio@2.0-service"));

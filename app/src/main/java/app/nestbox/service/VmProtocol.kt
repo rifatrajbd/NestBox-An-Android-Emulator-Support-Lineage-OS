@@ -20,6 +20,9 @@ object VmProtocol {
     // service → UI
     const val MSG_STATE = 10
     const val MSG_HEALTH = 11
+
+    /** arg1 = 1 while a screen shows the machine's health, 0 when none does: measuring it costs CPU. */
+    const val MSG_WATCH = 13
     /** Answer to MSG_CALL: data "call", "ok", "text". */
     const val MSG_RESULT = 12
 

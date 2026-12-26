@@ -31,6 +31,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -47,6 +49,7 @@ abstract class VmService : Service() {
     private val json = Json { ignoreUnknownKeys = true }
     private var engine: VmEngine? = null
     private val clients = mutableListOf<Messenger>()
+    private val healthWatched = MutableStateFlow(false)
     private var vm: VmConfig? = null
     private var state: VmState = VmState.Stopped
     private var jobs = listOf<Job>()
@@ -62,7 +65,11 @@ abstract class VmService : Service() {
                     clients += it
                     send(it, VmProtocol.MSG_STATE, VmProtocol.stateToBundle(state))
                 }
-                VmProtocol.MSG_UNREGISTER -> msg.replyTo?.let { clients -= it }
+                VmProtocol.MSG_UNREGISTER -> msg.replyTo?.let {
+                    clients -= it
+                    if (clients.isEmpty()) healthWatched.value = false
+                }
+                VmProtocol.MSG_WATCH -> healthWatched.value = msg.arg1 == 1
                 VmProtocol.MSG_STOP -> stopMachine()
                 VmProtocol.MSG_SURFACE -> if (id != null) {
                     val d = msg.data.apply { classLoader = Surface::class.java.classLoader }
@@ -158,8 +165,10 @@ abstract class VmService : Service() {
             scope.launch { e.start(config, null) },
             scope.launch { e.state(config.id).collect { onState(config, it) } },
             scope.launch {
-                e.health(config.id).collect { h ->
-                    clients.toList().forEach { send(it, VmProtocol.MSG_HEALTH, VmProtocol.healthToBundle(h)) }
+                healthWatched.collectLatest { on ->
+                    if (on) e.health(config.id).collect { h ->
+                        clients.toList().forEach { send(it, VmProtocol.MSG_HEALTH, VmProtocol.healthToBundle(h)) }
+                    }
                 }
             },
             scope.launch {
@@ -240,6 +249,7 @@ abstract class VmService : Service() {
             to.send(Message.obtain(null, what).apply { this.data = data })
         } catch (_: RemoteException) {
             clients -= to
+            if (clients.isEmpty()) healthWatched.value = false
         }
     }
 

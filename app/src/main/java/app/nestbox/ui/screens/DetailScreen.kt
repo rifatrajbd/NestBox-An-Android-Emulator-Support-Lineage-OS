@@ -42,6 +42,7 @@ import app.nestbox.ui.components.BackBar
 import app.nestbox.ui.components.CardRows
 import app.nestbox.ui.components.InfoRow
 import app.nestbox.ui.components.NbIcon
+import app.nestbox.ui.components.VersionBadge
 import app.nestbox.ui.components.NbIcons
 import app.nestbox.ui.components.NbToggle
 import app.nestbox.ui.components.PrimaryButton
@@ -86,12 +87,15 @@ fun DetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     ) {
         BackBar { nav.popBackStack() }
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(v.name, style = ui(Nb.T26, 600).copy(lineHeight = Nb.T26 * 1.15))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                VersionBadge(Catalog.rom(v.romId), 44.dp)
+                Text(v.name, style = ui(Nb.T26, 600).copy(lineHeight = Nb.T26 * 1.15))
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusDot(statusColor(st))
                 Text(statusLabel(st), style = ui(Nb.T13, 400, Nb.Text2))
                 Text("·", style = ui(Nb.T13, 400, Nb.PoweredOff))
-                Text(Catalog.rom(v.romId).short + " · " + Catalog.mode(v.engine).name, style = mono(Nb.T12))
+                Text(Catalog.rom(v.romId).name + " · " + Catalog.mode(v.engine).name, style = mono(Nb.T12))
             }
             // Why the last start failed, and where its logs went.
             vm.failure(v.id)?.let { f ->

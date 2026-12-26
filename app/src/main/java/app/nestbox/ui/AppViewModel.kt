@@ -40,6 +40,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -135,6 +138,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** The newest files in the shared folder (/sdcard/Nestbox). */
     val sharedFiles: StateFlow<List<SharedFile>> = _sharedFiles.asStateFlow()
 
+    /** Real memory (PSS) per machine, from the engines' health reports. */
+    private val _ram = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val ram: StateFlow<Map<String, Long>> = _ram.asStateFlow()
+
     init {
         refreshSetup()
         viewModelScope.launch {
@@ -155,14 +162,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Real memory (PSS) per machine, from the engines' health reports. */
-    private val _ram = MutableStateFlow<Map<String, Long>>(emptyMap())
-    val ram: StateFlow<Map<String, Long>> = _ram.asStateFlow()
-
     private fun watch(id: String) {
         if (!watched.add(id)) return
         viewModelScope.launch {
-            engine.health(id).collect { h -> _ram.update { it + (id to h.ramBytes) } }
+            // Only while a screen shows it: the machine reads all its processes for each report.
+            _ram.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { shown ->
+                if (shown) engine.health(id).collect { h -> _ram.update { it + (id to h.ramBytes) } }
+            }
         }
         viewModelScope.launch {
             engine.state(id).collect { st ->
@@ -499,7 +505,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         repo.update(id) { it.copy(spoof = profile) }
         // A running machine takes the region and location now; device identity at its next start.
         val vm = repo.get(id) ?: return
-        val restart = before == null || before.device != profile.device || before.androidId != profile.androidId || before.mac != profile.mac || before.ip != profile.ip
+        val restart = before == null || before.device != profile.device || before.androidId != profile.androidId || before.mac != profile.mac || before.ip != profile.ip || before.serial != profile.serial
         if (status(vm) != VmStatus.Running) return showToast("Profile saved · applies when the machine starts")
         viewModelScope.launch {
             engine.applySpoof(id, profile)

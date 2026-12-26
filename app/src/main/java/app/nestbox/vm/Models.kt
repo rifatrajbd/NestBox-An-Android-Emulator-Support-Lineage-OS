@@ -14,7 +14,8 @@ data class SpoofProfile(
     val region: String = "Off", // Off | JP | US | GB | BD
     val device: String = "Real device",
     val joystick: Boolean = false,
-    /** Null: what the machine made for itself, and the engine's network defaults. */
+    /** Null: what the machine made for itself (bridge/Spoof.kt), and the engine's default for [ip]. */
+    val serial: String? = null,
     val androidId: String? = null,
     val mac: String? = null,
     val ip: String? = null,

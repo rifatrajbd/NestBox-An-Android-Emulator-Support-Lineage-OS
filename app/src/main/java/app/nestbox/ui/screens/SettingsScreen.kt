@@ -88,7 +88,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
         "Engine" to listOf(
             Item.Switch(
                 NbIcons.Speed, "GPU acceleration",
-                "Render machines on the phone's GPU. Software rendering crashes on this chip. Applies on next start",
+                "Draw machines with the phone's graphics chip. Off: the processor draws, much slower. Applies on next start",
                 { it.gpuAcceleration },
             ) { it.copy(gpuAcceleration = !it.gpuAcceleration) },
             Item.Switch(NbIcons.Internet, "Guest internet access", "Give machines a private network behind the phone's connection", { it.guestInternet }) { it.copy(guestInternet = !it.guestInternet) },
