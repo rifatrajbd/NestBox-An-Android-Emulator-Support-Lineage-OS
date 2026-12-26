@@ -157,21 +157,21 @@ object Catalog {
         ),
         Rom(
             "a17gapps", MODERN, "Android 17 + Google", "TEST", "17 GApps",
-            "Pixel 10a · Play Store · 64-bit apps only · 1.4 GB download", "1.4 GB",
+            "Pixel 10a · Play Store · 64-bit apps only · 1.1 GB download", "1.1 GB",
             // github.com/webOS-ports/waydroid-images. 64-bit only, like Android 17 on a Pixel.
             Source.Waydroid(
                 Source.File("$A17-gapps-r2/lineage-24.2-20261226-r2-GAPPS-waydroid_arm64_only-system.zip", "e4317af98b3706830fd6a1bab253bb561046bfe3c473a001d30624b298ab856f", 1_311_485_888,
-                    repack = Repack("nestbox-17-google-system.zip", "d013355825d1ceb2d2a049f15832840d9095a9f20c44a4155ed29869d7bb8e31", 1_022_206_094, hosted = false)),
+                    repack = Repack("nestbox-17-google-system.zip", "d013355825d1ceb2d2a049f15832840d9095a9f20c44a4155ed29869d7bb8e31", 1_022_206_094, hosted = true)),
                 Source.File("$A17/lineage-24.2-20261226-waydroid_arm64_only-vendor.zip", "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210", 96_216_059),
             ),
             gms = true, sdk = 37, remove = A16_SLIM + A16_GOOGLE_SLIM, afterBoot = A16_AFTER_BOOT,
         ),
         Rom(
             "a17lite", MODERN, "Android 17 Lite", "TEST", "17 Lite",
-            "Pixel 10a · no Google · 64-bit apps only · 1.1 GB download", "1.1 GB",
+            "Pixel 10a · no Google · 64-bit apps only · 1.0 GB download", "1.0 GB",
             Source.Waydroid(
                 Source.File("$A17/lineage-24.2-20261226-VANILLA-waydroid_arm64_only-system.zip", "de6f74b8cab8413b741f878a3536f6c7a85d08d61894f8eaccb35b79668ae4c5", 979_363_914,
-                    repack = Repack("nestbox-17-lite-system.zip", "3cbbf1225185b2fe61f5cf823ade6656ba8340a237e75a16123d6492126cec41", 885_754_235, hosted = false)),
+                    repack = Repack("nestbox-17-lite-system.zip", "3cbbf1225185b2fe61f5cf823ade6656ba8340a237e75a16123d6492126cec41", 885_754_235, hosted = true)),
                 Source.File("$A17/lineage-24.2-20261226-waydroid_arm64_only-vendor.zip", "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210", 96_216_059),
             ),
             sdk = 37, remove = A16_SLIM, afterBoot = A16_AFTER_BOOT,
@@ -272,10 +272,11 @@ object Catalog {
     /**
      * Copies of the official Waydroid downloads on NestBox's GitHub (release "roms"), tried first
      * because GitHub is much faster than SourceForge; same SHA-256 checks. Systems: see [Repack]. The Android 16 Lite
-     * files are WayDroid-ATV builds, copied with their author's permission.
+     * files are WayDroid-ATV builds, copied with their author's permission; the Android 17 ones are webOS-ports builds.
      */
     private const val MIRROR = "$REPO/releases/download/roms/"
     private val MIRRORS = mapOf(
+        "$A17/lineage-24.2-20261226-waydroid_arm64_only-vendor.zip" to "a17-vendor.zip",
         "$A16/vendor/waydroid_arm64/lineage-23.2-20260313-MAINLINE-waydroid_arm64-vendor.zip/download" to "a16-vendor.zip",
         "$WAYDROID/vendor/waydroid_arm64_only/lineage-20.0-20260927-MAINLINE-waydroid_arm64_only-vendor.zip/download" to "a13lite-vendor.zip",
         "$WAYDROID/vendor/waydroid_arm64/lineage-17.1-20220723-MAINLINE-waydroid_arm64-vendor.zip/download" to "a10gapps-vendor.zip",

@@ -121,16 +121,22 @@
       "name": "Android 17 + Google",
       "sdk": 37,
       "kind": "waydroid-zips",
-      "note": "webOS-ports build (github.com/webOS-ports/waydroid-images), 64-bit only, with Google Play. Downloaded from its author.",
+      "note": "webOS-ports build (github.com/webOS-ports/waydroid-images), 64-bit only, with Google Play.",
       "system": {
         "url": "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261226-gapps-r2/lineage-24.2-20261226-r2-GAPPS-waydroid_arm64_only-system.zip",
         "bytes": 1311485888,
-        "sha256": "e4317af98b3706830fd6a1bab253bb561046bfe3c473a001d30624b298ab856f"
+        "sha256": "e4317af98b3706830fd6a1bab253bb561046bfe3c473a001d30624b298ab856f",
+        "nestbox": {
+          "file": "nestbox-17-google-system.zip",
+          "bytes": 1022206094,
+          "sha256": "d013355825d1ceb2d2a049f15832840d9095a9f20c44a4155ed29869d7bb8e31"
+        }
       },
       "vendor": {
         "url": "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261226/lineage-24.2-20261226-waydroid_arm64_only-vendor.zip",
         "bytes": 96216059,
-        "sha256": "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210"
+        "sha256": "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210",
+        "mirror": "a17-vendor.zip"
       }
     },
     {
@@ -139,16 +145,22 @@
       "name": "Android 17 Lite",
       "sdk": 37,
       "kind": "waydroid-zips",
-      "note": "webOS-ports build (github.com/webOS-ports/waydroid-images), 64-bit only, no Google. Downloaded from its author.",
+      "note": "webOS-ports build (github.com/webOS-ports/waydroid-images), 64-bit only, no Google.",
       "system": {
         "url": "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261226/lineage-24.2-20261226-VANILLA-waydroid_arm64_only-system.zip",
         "bytes": 979363914,
-        "sha256": "de6f74b8cab8413b741f878a3536f6c7a85d08d61894f8eaccb35b79668ae4c5"
+        "sha256": "de6f74b8cab8413b741f878a3536f6c7a85d08d61894f8eaccb35b79668ae4c5",
+        "nestbox": {
+          "file": "nestbox-17-lite-system.zip",
+          "bytes": 885754235,
+          "sha256": "3cbbf1225185b2fe61f5cf823ade6656ba8340a237e75a16123d6492126cec41"
+        }
       },
       "vendor": {
         "url": "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261226/lineage-24.2-20261226-waydroid_arm64_only-vendor.zip",
         "bytes": 96216059,
-        "sha256": "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210"
+        "sha256": "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210",
+        "mirror": "a17-vendor.zip"
       }
     }
   ]

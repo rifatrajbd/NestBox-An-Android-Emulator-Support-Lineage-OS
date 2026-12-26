@@ -83,7 +83,7 @@ What we have built and tuned in it:
 | | |
 |---|---|
 | Android versions | Android 17 + Google · Android 17 Lite · Android 16 Lite · Android 13 + Google · Android 13 Lite · Android 10 + Google · or your own `.vrom` file |
-| Download | 1.4 GB (Android 17 + Google) · 1.1 GB (Android 17 Lite, 16 Lite) · 0.9 GB (Android 13 + Google) · 0.7 GB (Android 13 Lite) · 0.8 GB (Android 10) |
+| Download | 1.1 GB (Android 17 + Google, 16 Lite) · 1.0 GB (Android 17 Lite) · 0.9 GB (Android 13 + Google) · 0.7 GB (Android 13 Lite) · 0.8 GB (Android 10) |
 | Storage per machine | ~6 GB |
 | Machines at once | several |
 
