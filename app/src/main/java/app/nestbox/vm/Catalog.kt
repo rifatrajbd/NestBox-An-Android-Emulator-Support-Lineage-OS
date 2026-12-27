@@ -147,6 +147,12 @@ object Catalog {
             ),
         ),
         Rom(
+            "a13mini", MODERN, "Android 13 Mini", "TEST", "13 Mini",
+            "Pixel 7a · smallest · no Google, Bluetooth or NFC · 0.6 GB download", "0.6 GB",
+            // 13 Lite without what a machine inside an app can never use
+            Source.File("${MIRROR}nestbox-13-mini.vrom", "db1eeeefbf30e676f741d2c49d34a1ad5d759dac027db9f82e0c446b1a18d420", 595_629_001),
+        ),
+        Rom(
             "a16gapps", MODERN, "Android 16 + Google", "STABLE", "16 GApps",
             "Pixel 10a · Play Store · 1.4 GB download", "1.4 GB",
             // github.com/WayDroid-ATV/waydroid-builds: Lite is on the NestBox mirror with the author's permission.

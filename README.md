@@ -21,7 +21,7 @@ and no PC. Choose **Android 17, 16, 13 or 10**, based on LineageOS, with or with
 full screen like a VMOS-style virtual phone. Machines draw on your phone's own GPU, and you can run several at once.
 
 > [!NOTE]
-> **New in 0.9.0:** Android 17 Mini, the lightest system; clipboard shared with the phone; faster drawing in heavy apps
+> **New in 0.9:** Android 17 Mini and Android 13 Mini, the lightest systems; clipboard shared with the phone; faster drawing in heavy apps
 > such as Chrome; one-tap logs; and a start and GPU fix for some phones, found in a user's logs.
 
 > [!WARNING]
@@ -53,6 +53,7 @@ full screen like a VMOS-style virtual phone. Machines draw on your phone's own G
 | **Android 16 Lite** | – | ✅ | if the phone supports them | 1.1 GB |
 | **Android 13 + Google** | ✅ | ✅ | – | 0.9 GB |
 | **Android 13 Lite** | – | ✅ | – | 0.7 GB |
+| **Android 13 Mini** (smallest: no Bluetooth or NFC) | – | ✅ | – | 0.6 GB |
 | **Android 10 + Google** | ✅ | – | if the phone supports them | 0.8 GB |
 
 NestBox downloads the system for you. You can also import your own `.vrom` file. Each machine takes about 6 GB of storage.

@@ -50,6 +50,19 @@
       }
     },
     {
+      "id": "a13mini",
+      "engine": "modern",
+      "name": "Android 13 Mini",
+      "sdk": 33,
+      "kind": "vrom",
+      "note": "Android 13 Lite (official Waydroid build) without Bluetooth, NFC and other parts a machine can't use. 64-bit only, no Google.",
+      "file": {
+        "url": "https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/releases/download/roms/nestbox-13-mini.vrom",
+        "bytes": 595629001,
+        "sha256": "db1eeeefbf30e676f741d2c49d34a1ad5d759dac027db9f82e0c446b1a18d420"
+      }
+    },
+    {
       "id": "a10gapps",
       "engine": "modern",
       "name": "Android 10 + Google",
