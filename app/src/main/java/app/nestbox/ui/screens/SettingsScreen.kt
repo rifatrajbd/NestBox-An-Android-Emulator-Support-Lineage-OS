@@ -99,7 +99,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     "Applies from the next start",
                 { it.lowMemory },
             ) { it.copy(lowMemory = !it.lowMemory, lowMemoryAuto = false) },
-            Item.Switch(NbIcons.Bug, "Save boot logs", "Copy guest logs to /sdcard/Nestbox/logs when a machine fails to start", { it.saveBootLogs }) { it.copy(saveBootLogs = !it.saveBootLogs) },
+            Item.Switch(NbIcons.Bug, "Save logs of failures", "To /sdcard/Nestbox/logs when a machine fails to start or the phone closes it", { it.saveBootLogs }) { it.copy(saveBootLogs = !it.saveBootLogs) },
+            Item.Switch(NbIcons.Text, "Detailed logs", "Machines record their whole Android log. For finding a problem; a little slower. Applies from the next start", { it.detailedLogs }) { it.copy(detailedLogs = !it.detailedLogs) },
             Item.Switch(NbIcons.Terminal, "Show technical info", "Kernel, ABI and engine details on machine cards", { it.technicalInfo }) { it.copy(technicalInfo = !it.technicalInfo) },
         ),
         "Phone" to listOf(

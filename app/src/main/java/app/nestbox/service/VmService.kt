@@ -85,6 +85,7 @@ abstract class VmService : Service() {
                 }
                 VmProtocol.MSG_KEY -> if (id != null) engine?.sendKey(id, msg.arg1)
                 VmProtocol.MSG_VISIBLE -> if (id != null) engine?.setVisible(id, msg.arg1 == 1)
+                VmProtocol.MSG_CLIPBOARD -> if (id != null) engine?.setClipboard(id, msg.arg1 == 1)
                 VmProtocol.MSG_CALL -> call(msg.data, msg.replyTo)
             }
         }
@@ -102,6 +103,8 @@ abstract class VmService : Service() {
             val id = vm?.id
             val e = engine
             val result: Result<String> = when {
+                // Also while it starts: a stuck start is what logs are for
+                id != null && e != null && op == VmProtocol.OP_LOGS -> e.saveLogs(id).map { it.path }
                 id == null || e == null || state !is VmState.Running -> Result.failure(IllegalStateException("The machine is not running"))
                 op == VmProtocol.OP_INSTALL -> e.installApk(id, files.map { java.io.File(it) })
                 op == VmProtocol.OP_SPOOF -> runCatching { json.decodeFromString(app.nestbox.vm.SpoofProfile.serializer(), spoofJson!!) }

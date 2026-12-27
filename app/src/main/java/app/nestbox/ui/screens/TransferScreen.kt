@@ -60,7 +60,7 @@ fun TransferScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     val tab by vm.transferTab.collectAsStateWithLifecycle()
     val apps by vm.hostApps.collectAsStateWithLifecycle()
     val copied by vm.copied.collectAsStateWithLifecycle()
-    val clip by vm.clipboardSync.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val shared by vm.sharedFiles.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.installApkFrom(v.id, uri)
@@ -152,9 +152,9 @@ fun TransferScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 }
                 ListCard {
                     InfoRow(
-                        NbIcons.Paste, "Clipboard sync", "Copy on the phone, paste in the machine", padV = 14.dp,
-                        onClick = { vm.clipboardSync.value = !clip },
-                    ) { NbToggle(clip) }
+                        NbIcons.Paste, "Clipboard sync", "Copy text on the phone, paste it in the machine, and back", padV = 14.dp,
+                        onClick = { vm.toggleClipboard() },
+                    ) { NbToggle(settings.clipboardSync) }
                 }
             }
         }

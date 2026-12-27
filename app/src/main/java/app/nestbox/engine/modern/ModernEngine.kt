@@ -22,6 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -249,6 +252,7 @@ class ModernEngine(
             if (!reply.ok) return fail(reply.payload.ifBlank { "The machine could not be started" })
             openDisplay()
             watchdog = scope.launch { watchBoot(vm) }
+            scope.launch { recordBoot(vm) }
         } catch (e: Exception) {
             fail(e.message ?: e.javaClass.simpleName)
         }
@@ -268,7 +272,11 @@ class ModernEngine(
                             if (!isActive || state.value !is VmState.Booting) return@launch
                             state.value = VmState.Running
                             gpuRetried = false
+                            if (File(guestDir(vm!!.id), START_FAILED).delete() && !settings.detailedLogs) scope.launch {
+                                runCatching { sh(RECORD_STOP, 10_000) }
+                            }
                             startBridge()
+                            startClipboard()
                             followBattery()
                             // Best effort: the machine may stop meanwhile, which must not take this process along
                             runCatching { tuneRunningGuest() }
@@ -309,13 +317,38 @@ class ModernEngine(
     private var bridge: GuestBridge? = null
     private var camera: GuestCamera? = null
 
+    private var clipboard: ClipboardSync? = null
+    private var shown = false
+    private var clipboardOn = settings.clipboardSync
+
+    private fun startClipboard() {
+        val id = vm?.id ?: return
+        clipboard?.stop()
+        clipboard = null
+        if (!clipboardOn) return
+        clipboard = ClipboardSync(context, scope, File(guestDir(id), "rootless/data"), Catalog.rom(vm!!.romId).sdk == 29, ::sh).also {
+            it.shown(shown)
+            it.start()
+        }
+    }
+
+    override fun setClipboard(vmId: String, on: Boolean) {
+        if (on == clipboardOn) return
+        clipboardOn = on
+        if (state.value !is VmState.Running) return
+        if (on) startClipboard() else {
+            clipboard?.stopProgram()
+            clipboard = null
+        }
+    }
+
     private fun startBridge() {
         val id = vm?.id ?: return
         bridge?.stop()
         bridge = GuestBridge(context, scope, id, File(guestDir(id), "rootless/data"), { installApk(id, it) }, ::sh, File(guestDir(id), GuestProps.SETUP_PENDING)).also { it.start() }
         camera?.stop()
         camera = null
-        if (Catalog.rom(vm!!.romId).sdk < 33) return // the driver's interface is Android 13's
+        if (!Catalog.rom(vm!!.romId).camera) return
         camera = GuestCamera(context, File(guestDir(id), "rootless/data")).also { c ->
             runCatching { c.start() }.onFailure { line("[nestbox] no camera: ${it.message}", 1f) }
         }
@@ -581,6 +614,8 @@ class ModernEngine(
     }
 
     override fun setVisible(vmId: String, visible: Boolean) {
+        shown = visible
+        clipboard?.shown(visible)
         val v = vm ?: return
         if (v.preset != "battery" || state.value !is VmState.Running) return
         val h = helper ?: return
@@ -647,6 +682,9 @@ class ModernEngine(
             line("[nestbox] $message: retrying with software rendering", 0.44f)
         }
         watchdog?.cancel()
+        // The machine may well start now, slowly and drawn by the processor. This is the only trace of why
+        File(guestDir(v.id), START_FAILED).writeText(message)
+        if (settings.saveBootLogs) runCatching { collectLogs(v, "$message (starting again)") }
         closeDisplay()
         val old = helper
         helper = null
@@ -683,6 +721,7 @@ class ModernEngine(
         if (state.value is VmState.Failed) return
         val v = vm
         line("[nestbox] $message", 1f)
+        if (v != null) runCatching { File(guestDir(v.id), START_FAILED).writeText(message) }
         var dir: String? = null
         if (v != null && settings.saveBootLogs) {
             line("[nestbox] saving logs…", 1f)
@@ -694,34 +733,50 @@ class ModernEngine(
         closeDisplay()
     }
 
-    private suspend fun collectLogs(v: VmConfig, message: String): String? {
-        val h = helper
-        val guest = guestDir(v.id)
+    /**
+     * The phone's side and the machine's files (BootLogs), and what the machine can still tell.
+     * Asked all at once: a hanging Android answers none of it, and the user waits.
+     */
+    private suspend fun collectLogs(v: VmConfig, message: String): String? = withContext(Dispatchers.IO) {
         val texts = LinkedHashMap<String, String>()
-        texts["summary.txt"] = buildString {
-            appendLine("Nestbox ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}")
-            appendLine("Machine: ${v.name} (${v.id}) · Modern · ${v.romId} · ${v.preset} · ${v.res}")
-            appendLine("Phone: ${host.deviceName} · ${host.osVersion} · ${host.socName} · ${host.gpu}")
-            appendLine("GPU acceleration: ${settings.gpuAcceleration} (used: $usedGpu)")
-            appendLine("Failure: $message")
-        }
+        val h = helper
         if (h != null) {
+            val live = coroutineScope {
+                GUEST_LOGS.map { (name, cmd) ->
+                    async {
+                        name to runCatching {
+                            h.request("exec", v.id, "15000", "sh", "-c", "cd /; $cmd", timeoutMs = 18_000).payload
+                        }.getOrElse { "no answer: ${it.message}" }
+                    }
+                }.awaitAll()
+            }
             runCatching { h.request("diag", v.id, timeoutMs = 15_000) }.getOrNull()?.let { texts["diag.txt"] = it.payload }
-            // The guest's own logcat explains crashes; it works as long as the guest's logd is up.
-            runCatching { h.request("exec", v.id, "15000", "logcat", "-d", "-b", "all", timeoutMs = 20_000) }.getOrNull()
-                ?.let { texts["guest-logcat.txt"] = it.payload }
             texts["engine-stderr.txt"] = h.stderrTail()
+            texts.putAll(live)
         }
-        texts["nestbox-boot.txt"] = synchronized(log) { log.joinToString("\n") }
-        return BootLogs.save(
-            context, v.name, texts,
-            mapOf(
-                "engine-logs" to File(guest, "rootless/logs"),
-                "kmsg.txt" to File(guest, "rootless/rootfs/dev/kmsg"),
-                "tombstones" to File(guest, "rootless/data/tombstones"),
-                "anr" to File(guest, "rootless/data/anr"),
-            ),
-        )
+        texts["nestbox-boot.txt"] = "GPU used: $usedGpu\n" + synchronized(log) { log.joinToString("\n") }
+        BootLogs.save(context, v.name, BootLogs.phoneTexts(context, v, message) + texts, BootLogs.machineFiles(context, v))
+    }
+
+    override suspend fun saveLogs(vmId: String): Result<File> = runCatching {
+        val v = vm ?: throw IOException("The machine is not running")
+        File(collectLogs(v, "Asked for while the machine was ${if (state.value is VmState.Running) "running" else "starting"}") ?: throw IOException("Could not save the logs"))
+    }
+
+    /**
+     * After a failed start the next one keeps Android's log in a file: when a start fails for good
+     * the machine is already gone, and with it the log it had in memory.
+     */
+    private suspend fun recordBoot(v: VmConfig) {
+        val failed = File(guestDir(v.id), START_FAILED)
+        if (!settings.detailedLogs && !failed.isFile) return
+        val h = helper ?: return
+        while (state.value is VmState.Booting) {
+            // Fails until the machine's log service is up
+            val r = runCatching { h.request("exec", v.id, "5000", "sh", "-c", RECORD, timeoutMs = 8_000) }.getOrNull()
+            if (r?.ok == true && r.payload.startsWith("exit=0")) break
+            delay(1_000)
+        }
     }
 
     private fun openDisplay() {
@@ -779,6 +834,7 @@ class ModernEngine(
         homeJob?.cancel()
         compileJob?.cancel()
         bridge?.stop()
+        clipboard?.stop()
         camera?.stop()
         unfollowBattery()
         locationJob?.cancel()
@@ -841,6 +897,19 @@ class ModernEngine(
         /** In the machine's folder once its images are not needed any more (read by the helper too). */
         private const val ID_APPLIED = "nestbox.android_id"
         private const val UNPACKED = "nestbox.unpacked"
+        private const val START_FAILED = "nestbox.failed" // the last start did not get to the home screen
+        private const val LOG_DIR = "/data/local/nestbox-log"
+        private const val RECORD = "cd /; [ \"\$(getprop init.svc.logd)\" = running ] || exit 1; rm -rf $LOG_DIR; mkdir -p $LOG_DIR; chmod 700 $LOG_DIR; " +
+            "logcat -b all -v threadtime -f $LOG_DIR/logcat.txt -r 2048 -n 3 </dev/null >/dev/null 2>&1 &"
+        private const val RECORD_STOP = "cd /; pkill -f nestbox-lo[g]/logcat; rm -rf $LOG_DIR"
+        private val GUEST_LOGS = listOf(
+            "guest-logcat.txt" to "logcat -d -b all -v threadtime -t 15000",
+            "guest-properties.txt" to "getprop",
+            "guest-processes.txt" to "ps -A -o PID,PPID,USER,S,RSS,TIME,NAME",
+            "guest-storage.txt" to "df -h; cat /proc/mounts",
+            "guest-services.txt" to "service list",
+            "guest-screen.txt" to "dumpsys -t 8 SurfaceFlinger; dumpsys -t 5 window displays; dumpsys -t 5 activity activities",
+        )
         private const val GPU_FAILED = "gpu_failed_version_" // + ROM id: one ROM's failure must not slow the others
         val KEYS = intArrayOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_APP_SWITCH)
         private val GMS_PACKAGES = listOf("com.google.android.gms", "com.google.android.gsf", "com.android.vending")

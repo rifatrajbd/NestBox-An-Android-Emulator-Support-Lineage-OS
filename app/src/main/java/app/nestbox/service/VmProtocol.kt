@@ -17,6 +17,8 @@ object VmProtocol {
     /** A request with an answer: data "call" (id), "op" (OP_*), "files" (paths), "spoof" (JSON). */
     const val MSG_CALL = 8
 
+    const val MSG_CLIPBOARD = 9 // arg1: 1 shared with the phone, 0 not
+
     // service → UI
     const val MSG_STATE = 10
     const val MSG_HEALTH = 11
@@ -30,6 +32,7 @@ object VmProtocol {
     const val OP_SPOOF = "spoof"
     const val OP_SCREENSHOT = "screenshot"
     const val OP_SYNC = "sync"
+    const val OP_LOGS = "logs"
 
     // Intents
     const val ACTION_START = "app.nestbox.action.START"

@@ -138,8 +138,8 @@ object GuestProps {
         for (dir in listOf("guest/common", "guest/sdk${rom.sdk}", "guest/${rom.id}")) {
             if (assets.list(dir).orEmpty().isNotEmpty()) copyAssetTree(assets, dir, files)
         }
-        // For the camera driver (scripts/guest_camera): what this phone has. Its interface is Android 13's
-        if (rom.sdk >= 33) File(files, "system/etc/nestbox-cameras").apply { parentFile?.mkdirs() }.writeText(cameras)
+        // For the camera driver (scripts/guest_camera): what this phone has
+        if (rom.camera) File(files, "system/etc/nestbox-cameras").apply { parentFile?.mkdirs() }.writeText(cameras)
         else for (f in CAMERA_DRIVER) File(files, f).delete()
         // Android 17 plays no video or sound without it (never opened, only looked for)
         if (rom.sdk >= 37) File(files, "dev/ion").apply { parentFile?.mkdirs() }.writeText("")

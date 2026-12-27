@@ -40,6 +40,8 @@ object Catalog {
         val afterBoot: List<List<String>> = emptyList(),
         /** Kept for machines that already use it, but not offered for new machines. */
         val hidden: Boolean = false,
+        /** The machine shows the phone's cameras. The driver's interface is Android 13's. */
+        val camera: Boolean = sdk >= 33,
     )
     data class Preset(val id: String, val name: String, val cores: Int, val ramGb: Int, val fps: Int, val sub: String)
     data class Place(val name: String, val coords: String, val lat: Double?, val lng: Double?)
@@ -175,6 +177,16 @@ object Catalog {
                 Source.File("$A17/lineage-24.2-20261226-waydroid_arm64_only-vendor.zip", "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210", 96_216_059),
             ),
             sdk = 37, remove = A16_SLIM, afterBoot = A16_AFTER_BOOT,
+        ),
+        Rom(
+            "a17mini", MODERN, "Android 17 Mini", "TEST", "17 Mini",
+            "Pixel 10a · lightest · no Google, camera, Bluetooth or NFC · 0.8 GB download", "0.8 GB",
+            // 17 Lite without everything apps can do without
+            Source.Waydroid(
+                Source.File("${MIRROR}nestbox-17-mini-system.zip", "ff41e50bad5ece1ac25f3c3b7a865493d9c56e7a1c0d0988b10a6b9aed13f81c", 714_177_948),
+                Source.File("${MIRROR}nestbox-17-mini-vendor.zip", "aaa1a712aa7265230e4be000208cf6bb63070d6456e7c5d629f233b7f4f64ba1", 71_254_134),
+            ),
+            sdk = 37, props = listOf("config.disable_cameraservice=true"), remove = A16_SLIM, afterBoot = A16_AFTER_BOOT, camera = false,
         ),
         Rom(
             "a16lite", MODERN, "Android 16 Lite", "STABLE", "16 Lite",

@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import app.nestbox.adb.PairState
 import app.nestbox.adb.PairingService
 import app.nestbox.adb.ProcessLimit
+import app.nestbox.engine.BootLogs
 import app.nestbox.engine.MachineFiles
 import app.nestbox.engine.NoFreeSlotException
 import app.nestbox.service.Heartbeat
@@ -132,7 +133,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val hostApps: StateFlow<List<HostApp>> = _hostApps.asStateFlow()
     private val _copied = MutableStateFlow<Set<String>>(emptySet())
     val copied: StateFlow<Set<String>> = _copied.asStateFlow()
-    val clipboardSync = MutableStateFlow(true)
+
+    fun toggleClipboard() {
+        app.settings.update { it.copy(clipboardSync = !it.clipboardSync) }
+        repo.vms.value.forEach { engine.setClipboard(it.id, app.settings.settings.value.clipboardSync) }
+    }
 
     private val _sharedFiles = MutableStateFlow<List<SharedFile>>(emptyList())
     /** The newest files in the shared folder (/sdcard/Nestbox). */
@@ -175,12 +180,52 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _states.update { it + (id to st) }
                 when (st) {
                     VmState.Running -> repo.update(id) { it.copy(lastStatus = VmStatus.Running, lastSeenMs = null) }
-                    is VmState.Killed -> repo.update(id) {
-                        it.copy(lastStatus = VmStatus.Killed, lastSeenMs = st.lastSeenMs ?: it.lastSeenMs ?: System.currentTimeMillis())
+                    is VmState.Killed -> {
+                        // Once per time it was closed: the app reports it again whenever it is opened
+                        val news = repo.get(id)?.lastStatus == VmStatus.Running
+                        repo.update(id) {
+                            it.copy(lastStatus = VmStatus.Killed, lastSeenMs = st.lastSeenMs ?: it.lastSeenMs ?: System.currentTimeMillis())
+                        }
+                        if (news && settings.value.saveBootLogs) viewModelScope.launch {
+                            delay(2000) // Android writes down why a little later
+                            closedLogs[id] = savedLogs(id, "The phone closed the machine") ?: return@launch
+                        }
                     }
                     else -> Unit
                 }
             }
+        }
+    }
+
+    /** The logs saved when the phone closed a machine: they are not there to collect twice. */
+    private val closedLogs = HashMap<String, File>()
+
+    /** The logs of a machine that is off: what the phone knows and what the machine left behind. */
+    private suspend fun savedLogs(id: String, message: String): File? = withContext(Dispatchers.IO) {
+        val v = repo.get(id) ?: return@withContext null
+        BootLogs.run { save(app, v.name, phoneTexts(app, v, message), machineFiles(app, v)) }?.let(::File)
+    }
+
+    /** Collects a machine's logs, or takes those of its last failure, and opens the phone's share sheet. */
+    fun shareLogs(id: String) {
+        showToast("Collecting logs…")
+        viewModelScope.launch {
+            val st = states.value[id]
+            val dir = when {
+                st is VmState.Failed && st.logsDir != null -> File(st.logsDir)
+                st is VmState.Running || st is VmState.Booting -> engine.saveLogs(id).getOrNull() ?: savedLogs(id, "The machine did not answer")
+                st is VmState.Killed -> closedLogs[id] ?: savedLogs(id, "The phone closed the machine")
+                else -> savedLogs(id, "Asked for while the machine was off")
+            } ?: return@launch showToast("Could not save the logs")
+            runCatching {
+                val zip = withContext(Dispatchers.IO) { BootLogs.zip(app, dir) }
+                val uri = androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".files", zip)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri).putExtra(android.content.Intent.EXTRA_SUBJECT, zip.name)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = android.content.ClipData.newRawUri(zip.name, uri)
+                app.startActivity(android.content.Intent.createChooser(send, "Send logs").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { showToast("Could not send the logs: ${it.message}") }
         }
     }
 

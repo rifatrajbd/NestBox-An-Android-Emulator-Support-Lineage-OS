@@ -66,6 +66,7 @@ import app.nestbox.engine.VmState
 import app.nestbox.settings.NavButtons
 import app.nestbox.ui.AppViewModel
 import app.nestbox.ui.PickActivity
+import app.nestbox.ui.components.PillButton
 import app.nestbox.ui.components.Bar
 import app.nestbox.ui.components.NbIcon
 import app.nestbox.ui.components.NbIcons
@@ -134,7 +135,7 @@ fun RunScreen(vm: AppViewModel, nav: NavHostController, id: String) {
         if (vm.hasGuestDisplay) {
             GuestSurface(vm, id, running, onView = { surfaceView = it }, onThreeFingerTap = minimize)
         }
-        if (!running) BootScreen(state, ended, v.res, onMinimize = minimize)
+        if (!running) BootScreen(state, ended, v.res, onShare = { vm.shareLogs(id) }, onMinimize = minimize)
         if (running && !vm.hasGuestDisplay) DemoScreen(v.res)
         if (running && settings.navButtons != NavButtons.Hidden) {
             Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding()) {
@@ -235,7 +236,7 @@ private val PROMOS = listOf(
 
 /** Until the machine can be used: NestBox's splash. The log is one tap away, and shown when a start fails. */
 @Composable
-private fun BootScreen(state: VmState, ended: String?, res: String, onMinimize: () -> Unit) {
+private fun BootScreen(state: VmState, ended: String?, res: String, onShare: () -> Unit, onMinimize: () -> Unit) {
     val failed = state as? VmState.Failed
     var showLog by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Nb.BgDeep).systemBarsPadding().padding(16.dp)) {
@@ -258,6 +259,7 @@ private fun BootScreen(state: VmState, ended: String?, res: String, onMinimize: 
                 BootLog(failed.log, Modifier.weight(1f))
                 Text(failed.message, style = ui(Nb.T13, 500, Nb.Red))
                 failed.logsDir?.let { Text("Logs saved to $it", style = mono(Nb.T11, 400, Nb.Text3)) }
+                Box(Modifier.padding(top = 10.dp)) { PillButton("Send logs", onClick = onShare) }
             }
             ended != null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(ended, style = ui(Nb.T15, 500, Nb.Text2), textAlign = TextAlign.Center)

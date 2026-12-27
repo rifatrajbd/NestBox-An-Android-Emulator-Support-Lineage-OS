@@ -1,5 +1,5 @@
 // NestBox: About phone without the ROM's own rows (LineageOS version, LineageOS legal, build date,
-// vendor patch level), as on the Pixel a machine presents itself as.
+// vendor patch level), as on the Pixel a machine presents itself as, and with the machine's own MAC.
 //
 // Each row's controller class in the Settings app's compiled screens is replaced by one of
 // Settings' own that is unavailable here, so the row is left out. A system app's signature block is
@@ -100,8 +100,83 @@ inline bool drop_element(std::vector<uint8_t>& xml, const std::string& key) {
     return false;
 }
 
+// The text of string [i] in a compiled XML file's UTF-8 pool; its place in the file goes to [at]
+inline std::string pool_string(const std::vector<uint8_t>& xml, uint32_t i, size_t* at = nullptr) {
+    if (i >= u32(&xml[16]) || 36 + 4 * (uint64_t)i + 4 > xml.size()) return {};
+    const uint64_t p = (uint64_t)8 + u32(&xml[28]) + u32(&xml[36 + 4 * i]);
+    if (p + 2 > xml.size() || (xml[p] | xml[p + 1]) & 0x80 || p + 2 + xml[p + 1] > xml.size()) return {};
+    if (at) *at = p + 2;
+    return std::string((const char*)&xml[p + 2], xml[p + 1]);
+}
+
+// Appends a short ASCII string to the pool; returns its index
+inline uint32_t add_string(std::vector<uint8_t>& xml, const std::string& text) {
+    const uint32_t count = u32(&xml[16]), size = u32(&xml[12]), start = u32(&xml[28]);
+    std::vector<uint8_t> tail{(uint8_t)text.size(), (uint8_t)text.size()};
+    tail.insert(tail.end(), text.begin(), text.end());
+    do tail.push_back(0); while (tail.size() % 4);
+    xml.insert(xml.begin() + 8 + size, tail.begin(), tail.end());
+    uint8_t off[4];
+    put32(off, size - start);
+    xml.insert(xml.begin() + 36 + 4 * count, off, off + 4);
+    put32(&xml[4], (uint32_t)xml.size());
+    put32(&xml[12], size + 4 + (uint32_t)tail.size());
+    put32(&xml[16], count + 1);
+    put32(&xml[28], start + 4);
+    return count;
+}
+
+// "Device Wi-Fi MAC address" shows the machine's own address. Settings asks the Wi-Fi driver, which
+// a machine does not have, and writes "Unavailable". Under another key it leaves the row alone, and
+// the row's summary, a placeholder until then, becomes the address as plain text.
+inline bool show_mac(std::vector<uint8_t>& xml, const std::string& mac) {
+    const std::string theirs = "wifi_mac_address", ours = "nestbox_wifi_mac";
+    if (mac.size() != 17 || xml.size() < 36 || u16(&xml[0]) != 3 || u32(&xml[4]) != xml.size() || u16(&xml[8]) != 1 || u16(&xml[10]) != 28 ||
+        !(u32(&xml[24]) & 0x100) || u32(&xml[20]) != 0 || 8 + (uint64_t)u32(&xml[12]) + 8 > xml.size() || u32(&xml[12]) % 4) return false;
+    const size_t map = 8 + u32(&xml[12]); // attribute names by index: their resource ids
+    if (u16(&xml[map]) != 0x180 || map + u32(&xml[map + 4]) > xml.size()) return false;
+    const uint32_t ids = (u32(&xml[map + 4]) - 8) / 4;
+    for (size_t p = map; p + 16 <= xml.size();) {
+        const uint32_t type = u16(&xml[p]), size = u32(&xml[p + 4]);
+        if (size < 8 || p + size > xml.size()) return false;
+        if (type == 0x102 && size >= 36) {
+            size_t key = 0, summary = 0;
+            const uint32_t n = u16(&xml[p + 28]);
+            for (uint32_t i = 0; i < n && 36 + 20 * i + 20 <= size; ++i) {
+                const size_t a = p + 36 + 20 * i;
+                const uint32_t name = u32(&xml[a + 4]), id = name < ids ? u32(&xml[map + 8 + 4 * name]) : 0;
+                if (id == 0x010101e8 && xml[a + 15] == 3) key = a;
+                if (id == 0x010101e9) summary = a;
+            }
+            size_t at = 0;
+            const std::string k = key ? pool_string(xml, u32(&xml[key + 16]), &at) : "";
+            if (summary && k == ours && xml[summary + 15] == 3) { // done before: another address?
+                const std::string old = pool_string(xml, u32(&xml[summary + 16]), &at);
+                if (old.size() != mac.size() || old == mac) return false;
+                memcpy(&xml[at], mac.data(), mac.size());
+                return true;
+            }
+            if (summary && k == theirs) {
+                memcpy(&xml[at], ours.data(), ours.size());
+                const size_t before = xml.size();
+                const uint32_t text = add_string(xml, mac);
+                summary += xml.size() - before;
+                put32(&xml[summary + 8], text);
+                xml[summary + 15] = 3;
+                put32(&xml[summary + 16], text);
+                // The source's line numbers go: they make room for the address in the packed file
+                for (size_t q = 8; q + 16 <= xml.size() && u32(&xml[q + 4]) >= 8; q += u32(&xml[q + 4]))
+                    if (u16(&xml[q]) >= 0x100 && u16(&xml[q]) <= 0x104) put32(&xml[q + 8], 0);
+                return true;
+            }
+        }
+        p += size;
+    }
+    return false;
+}
+
 // Returns how many screens were changed (0 when there is nothing left to change)
-inline int hide_rom_rows(const std::string& apk) {
+inline int hide_rom_rows(const std::string& apk, const std::string& mac) {
     const int fd = open(apk.c_str(), O_RDWR | O_CLOEXEC);
     if (fd < 0) return 0;
     int changed = 0;
@@ -135,6 +210,7 @@ inline int hide_rom_rows(const std::string& apk) {
                     hit |= swap_string(xml, pkg + r, pkg + (r[0] == 'l' ? "legal.Copyright" : "BrandedAccount") + "PreferenceController");
                 }
                 if (name == "res/xml/about_legal.xml") hit |= drop_element(xml, "lineagelicense");
+                if (name == "res/xml/my_device_info.xml") hit |= show_mac(xml, mac);
                 if (!hit) continue;
                 std::vector<uint8_t> now = deflate_raw(xml);
                 if (now.empty() || now.size() > size) continue;

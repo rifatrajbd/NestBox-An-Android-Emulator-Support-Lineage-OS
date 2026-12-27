@@ -26,6 +26,7 @@ class NestboxApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        app.nestbox.engine.BootLogs.keepCrashes(this, getProcessName())
         if (!isUiProcess) return
         Notifications.ensureChannels(this)
         host = HostInfo(this)

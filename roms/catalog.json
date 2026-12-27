@@ -162,6 +162,24 @@
         "sha256": "6cc4eefa77edf787a444075f611e09e9bbb740285ef79840e65db94f27e72210",
         "mirror": "a17-vendor.zip"
       }
+    },
+    {
+      "id": "a17mini",
+      "engine": "modern",
+      "name": "Android 17 Mini",
+      "sdk": 37,
+      "kind": "waydroid-zips",
+      "note": "Android 17 Lite (webOS-ports build) without camera, Bluetooth, NFC and other parts apps can do without. 64-bit only, no Google.",
+      "system": {
+        "url": "https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/releases/download/roms/nestbox-17-mini-system.zip",
+        "bytes": 714177948,
+        "sha256": "ff41e50bad5ece1ac25f3c3b7a865493d9c56e7a1c0d0988b10a6b9aed13f81c"
+      },
+      "vendor": {
+        "url": "https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/releases/download/roms/nestbox-17-mini-vendor.zip",
+        "bytes": 71254134,
+        "sha256": "aaa1a712aa7265230e4be000208cf6bb63070d6456e7c5d629f233b7f4f64ba1"
+      }
     }
   ]
 }

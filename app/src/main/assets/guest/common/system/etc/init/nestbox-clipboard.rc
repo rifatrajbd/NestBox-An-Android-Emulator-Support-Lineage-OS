@@ -1,0 +1,11 @@
+# The machine's side of the shared clipboard (scripts/guest_home, Clipboard.java; ClipboardSync.kt
+# starts and stops it). The shell user may read the clipboard in the background, apps may not.
+service nestbox-clipboard /system/bin/app_process /system/bin app.nestbox.home.Clipboard /data/local/tmp/.nestbox-clipboard
+    setenv CLASSPATH /system/product/app/NestBoxHome/NestBoxHome.apk
+    user shell
+    group shell
+    disabled
+
+# Android 10's own copy and paste goes through this program (serveSystem in Clipboard.java)
+on property:sys.boot_completed=1 && property:ro.build.version.sdk=29
+    start nestbox-clipboard

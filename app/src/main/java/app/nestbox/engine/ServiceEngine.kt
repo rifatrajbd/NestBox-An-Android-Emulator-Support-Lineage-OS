@@ -42,8 +42,10 @@ class SlotRegistry(context: Context) {
 
     fun slotOf(vmId: String): Int? = prefs.getInt(vmId, 0).takeIf { it > 0 }
 
-    fun assign(vmId: String): Int {
+    /** [running]: whether a machine still has its process. One killed together with NestBox kept its slot. */
+    fun assign(vmId: String, running: (String) -> Boolean): Int {
         slotOf(vmId)?.let { return it }
+        prefs.all.keys.filterNot(running).forEach(::release)
         val used = prefs.all.values.filterIsInstance<Int>().toSet()
         val free = (1..VmService.SLOTS).firstOrNull { it !in used } ?: throw NoFreeSlotException()
         prefs.edit().putInt(vmId, free).apply()
@@ -201,7 +203,12 @@ class ServiceEngine(private val context: Context, private val settings: () -> Ap
         val st = stateFlow(vm.id)
         if (st.value is VmState.Running || st.value is VmState.Booting) return
         modes[vm.id] = vm.engine
-        val slot = slots.assign(vm.id)
+        val slot = try {
+            slots.assign(vm.id) { links.containsKey(it) || Heartbeat.read(context, it)?.run { !stopped && alive() } == true }
+        } catch (e: NoFreeSlotException) {
+            st.value = VmState.Failed("Stop a machine first: ${VmService.SLOTS} can run at once", null)
+            throw e
+        }
         val intent = Intent(context, VmService.classFor(slot))
             .setAction(VmProtocol.ACTION_START)
             .putExtra(VmProtocol.EXTRA_VM, json.encodeToString(VmConfig.serializer(), vm))
@@ -231,6 +238,10 @@ class ServiceEngine(private val context: Context, private val settings: () -> Ap
 
     override fun setVisible(vmId: String, visible: Boolean) {
         links[vmId]?.post(VmProtocol.MSG_VISIBLE, null, if (visible) 1 else 0)
+    }
+
+    override fun setClipboard(vmId: String, on: Boolean) {
+        links[vmId]?.post(VmProtocol.MSG_CLIPBOARD, null, if (on) 1 else 0)
     }
 
     override suspend fun stop(vmId: String) {
@@ -263,6 +274,9 @@ class ServiceEngine(private val context: Context, private val settings: () -> Ap
 
     override suspend fun screenshot(vmId: String): Result<java.io.File> =
         request(vmId, VmProtocol.OP_SCREENSHOT, 15_000) { }.map { java.io.File(it) }
+
+    override suspend fun saveLogs(vmId: String): Result<java.io.File> =
+        request(vmId, VmProtocol.OP_LOGS, 60_000) { }.map { java.io.File(it) }
 
     override suspend fun applySpoof(vmId: String, spoof: app.nestbox.vm.SpoofProfile): Result<Unit> =
         request(vmId, VmProtocol.OP_SPOOF, 60_000) { putString("spoof", json.encodeToString(app.nestbox.vm.SpoofProfile.serializer(), spoof)) }.map { }

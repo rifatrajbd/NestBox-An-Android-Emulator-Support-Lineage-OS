@@ -39,8 +39,12 @@ data class AppSettings(
     /** On by default: software rendering crashes on Snapdragon chips without SVE. */
     val gpuAcceleration: Boolean = true,
     val technicalInfo: Boolean = false,
-    /** Copies guest logs and crash reports to /sdcard/Nestbox/logs when a boot fails. */
+    /** Text copied on the phone can be pasted in the machine on screen, and the other way round. */
+    val clipboardSync: Boolean = true,
+    /** Saves logs to /sdcard/Nestbox/logs when a start fails or the phone closes a machine. */
     val saveBootLogs: Boolean = true,
+    /** Machines write their whole Android log to a file all the time, not only after a failed start. */
+    val detailedLogs: Boolean = false,
     /** Android Go settings, smaller app heaps and fewer cached apps in Modern guests. */
     val lowMemory: Boolean = false,
     /** Low memory mode follows the phone's RAM (on below 8 GB) until the user switches it. */

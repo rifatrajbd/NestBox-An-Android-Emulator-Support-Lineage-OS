@@ -13,7 +13,11 @@
 #          scripts/patch_helper_net.py (a machine's own MAC and IP address)
 #          scripts/patch_helper_settings.py (About phone without the ROM's rows)
 #          scripts/patch_helper_software.py (software rendering that starts and draws right)
+#          scripts/patch_helper_join.py (commands run inside the machine's session)
+#          scripts/patch_helper_priority.py (binderd runs ahead of the machine's apps)
+#          scripts/patch_helper_vk.py (fewer round trips to the GPU server)
 #          scripts/patch_wl_sync.py (the display server wakes a client stuck at start)
+#          scripts/patch_wl_stats.py (it logs how smoothly frames move)
 #   also builds scripts/nbsu.c (the guest su) as jniLibs/arm64-v8a/libnbsu.so
 set -euo pipefail
 
@@ -41,8 +45,13 @@ grep -q nb_link_hals "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_
 grep -q nestbox.net "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_net.py" "$SRC"
 grep -q nb_settings.h "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_settings.py" "$SRC"
 grep -q nb_q_ "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_q.py" "$SRC"
+grep -q nb_copy "$SRC/utils/vine_utils.cpp" || "$PY" -I "$HERE/patch_helper_copy.py" "$SRC"
+grep -q nb_join "$SRC/rootless/rootless_instance.cpp" || "$PY" -I "$HERE/patch_helper_join.py" "$SRC"
+grep -q nb_priority "$SRC/rootless/rootless_instance.cpp" || "$PY" -I "$HERE/patch_helper_priority.py" "$SRC"
+grep -q nb_vk_guest "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_vk.py" "$SRC"
 grep -q nb_llvm_cpu "$SRC/rootless/rootless_prep.cpp" || "$PY" -I "$HERE/patch_helper_software.py" "$SRC"
 grep -q nb_nudge "$SRC/display/wayland/wl_server.cpp" || "$PY" -I "$HERE/patch_wl_sync.py" "$SRC"
+grep -q nb_stats "$SRC/display/wayland/wl_server.cpp" || "$PY" -I "$HERE/patch_wl_stats.py" "$SRC"
 "$CMAKE" -S "$SRC" -B "$OUT" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
@@ -59,6 +68,11 @@ echo "staged $(stat -c %s "$JNI/libvine_wl.so") bytes at jniLibs/arm64-v8a/libvi
 "$BIN/clang" --target=aarch64-linux-android29 -O2 -fPIE -pie -Wall -o "$OUT/nbsu" "$HERE/nbsu.c"
 "$BIN/llvm-strip" -o "$JNI/libnbsu.so" "$OUT/nbsu"
 echo "staged $(stat -c %s "$JNI/libnbsu.so") bytes at jniLibs/arm64-v8a/libnbsu.so"
+"$BIN/clang++" --target=aarch64-linux-android29 -std=c++17 -O2 -fPIC -shared -fvisibility=hidden -fno-exceptions -fno-rtti \
+  -Wall -Wextra -Werror -static-libstdc++ -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384 -Wl,-soname,vulkan.gfxstream.so \
+  -o "$OUT/libnb_vk_guest.so" "$HERE/nb_vk_guest.cpp"
+"$BIN/llvm-strip" -o "$JNI/libnb_vk_guest.so" "$OUT/libnb_vk_guest.so"
+echo "staged $(stat -c %s "$JNI/libnb_vk_guest.so") bytes at jniLibs/arm64-v8a/libnb_vk_guest.so"
 [ ! -f "$HERE/helper_local.sh" ] || . "$HERE/helper_local.sh"
 # Separate add-on programs, where present (not part of the public source)
 for c in "$HERE"/nb_*_shim.c; do

@@ -31,6 +31,8 @@ interface VmEngine {
     fun sendKey(vmId: String, keycode: Int) = Unit
     /** The machine's screen is shown (true) or minimized (false). The Battery preset pauses while hidden. */
     fun setVisible(vmId: String, visible: Boolean) = Unit
+    /** Switches the shared clipboard of a running machine. */
+    fun setClipboard(vmId: String, on: Boolean) = Unit
     suspend fun stop(vmId: String)
     fun state(vmId: String): StateFlow<VmState>
     fun health(vmId: String): Flow<Health>
@@ -43,6 +45,8 @@ interface VmEngine {
     suspend fun applySpoof(vmId: String, spoof: SpoofProfile): Result<Unit> = Result.success(Unit)
     /** Saves the running guest's screen as a PNG the app can read, and returns it. The caller deletes it. */
     suspend fun screenshot(vmId: String): Result<File> = Result.failure(UnsupportedOperationException())
+    /** Saves a machine's logs while it starts or runs. Returns their folder. */
+    suspend fun saveLogs(vmId: String): Result<File> = Result.failure(UnsupportedOperationException())
     /** Brings the shared folder up to date (the engine shares it live, so nothing to copy). */
     suspend fun syncShared(vmId: String): Result<Unit> = Result.success(Unit)
     /**

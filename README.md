@@ -21,8 +21,8 @@ and no PC. Choose **Android 17, 16, 13 or 10**, based on LineageOS, with or with
 full screen like a VMOS-style virtual phone. Machines draw on your phone's own GPU, and you can run several at once.
 
 > [!NOTE]
-> **New in 0.8.9:** Android 17 with or without Google Play, GPU acceleration in every system and on more phones,
-> working video in Android 13 + Google, and [device IDs you can change](#spoof-location-region-device-model-and-ids).
+> **New in 0.9.0:** Android 17 Mini, the lightest system; clipboard shared with the phone; faster drawing in heavy apps
+> such as Chrome; one-tap logs; and a start and GPU fix for some phones, found in a user's logs.
 
 > [!WARNING]
 > Tested mainly on one phone (Redmi Note 14 Pro+, HyperOS 3). Expect bugs on others, and do not
@@ -49,6 +49,7 @@ full screen like a VMOS-style virtual phone. Machines draw on your phone's own G
 |---|:---:|:---:|:---:|---:|
 | **Android 17 + Google** | ✅ | ✅ | – | 1.1 GB |
 | **Android 17 Lite** | – | ✅ | – | 1.0 GB |
+| **Android 17 Mini** (lightest: no camera, Bluetooth or NFC) | – | – | – | 0.8 GB |
 | **Android 16 Lite** | – | ✅ | if the phone supports them | 1.1 GB |
 | **Android 13 + Google** | ✅ | ✅ | – | 0.9 GB |
 | **Android 13 Lite** | – | ✅ | – | 0.7 GB |
@@ -73,6 +74,7 @@ NestBox downloads the system for you. You can also import your own `.vrom` file.
 - Full screen with nothing on top; tap with **three fingers** to minimize
 - Machine cards with the last screen, live RAM and temperature
 - Copy installed apps, APKs and files from the phone into a machine
+- Copy text on the phone and paste it in the machine, and the other way round (can be turned off in Settings)
 - Kill detection with **Resume**, and a guided setup for Xiaomi HyperOS
 
 **In your control**
@@ -89,7 +91,7 @@ NestBox downloads the system for you. You can also import your own `.vrom` file.
 |---|---|
 | Redmi Note 14 Pro+ · Snapdragon 7s Gen 3 · Adreno 810 · HyperOS 3 (Android 16) | ✅ Android 17, 16, 13 and 10 run on the GPU |
 | Other Snapdragon phones (Adreno GPU) | ❔ Untested, expected to work |
-| MediaTek, Exynos and other phones with a Mali GPU | 🧪 GPU fixes in 0.8.9, tested with a simulated driver only. [Tell us how it goes](https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/issues) |
+| MediaTek, Exynos and other phones with a Mali GPU | 🧪 More GPU fixes in 0.9.0, made from users' logs; not tested on such a phone here. [Tell us how it goes](https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/issues) |
 
 Android 4.4 and other fully 32-bit systems can't run: recent phones have no 32-bit CPU mode.
 
@@ -197,19 +199,19 @@ the background for a few minutes, so later starts are faster. Phones slow down w
 - [x] Android 17, 16, 13 and 10
 - [x] GPU acceleration in every system
 - [x] Camera in Android 13, 16 and 17
-- [x] Root switch, app and file transfer
+- [x] Root switch, app and file transfer, clipboard sync
 - [x] Region, device, location and device ID spoofing
 - [ ] Android 16 with Google Play
 - [ ] Android 11, 12, 14 and 15
 - [ ] Magisk and LSPosed
 - [ ] Floating window and floating ball
-- [ ] Clipboard sync and location joystick
+- [ ] Location joystick
 - [ ] Snapshots, export and import, repair and factory reset
 
 ## Community and support
 
 - **Telegram:** [t.me/nestboxos](https://t.me/nestboxos) for news, help and feedback
-- **Bugs:** [open an issue](https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/issues) and attach the logs from `/sdcard/Nestbox/logs`
+- **Bugs:** [open an issue](https://github.com/rifatrajbd/NestBox-An-Android-Emulator-Support-Lineage-OS/issues) and attach the file from **Send logs** on the machine's page
 - **Support the project:** star the repository, or [buy me a coffee](https://buymeacoffee.com/rhneon)
 - **Made by** [rifatrajbd](https://github.com/rifatrajbd) · [rifathossan.com](https://rifathossan.com)
 

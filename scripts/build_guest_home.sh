@@ -1,8 +1,9 @@
 #!/bin/bash
-# Builds NestBox's two apps for inside a machine into app/src/main/assets/guest/common, from where
+# Builds NestBox's apps for inside a machine into app/src/main/assets/guest/common, from where
 # NestBox puts them there:
 #   scripts/guest_home  importing from the phone, the default icon layout and the web links
 #   scripts/guest_root  the root manager, only in machines with root on
+#   scripts/guest_overlay  hides "Connected devices" in Settings (no code, only a resource)
 #
 # Usage: scripts/build_guest_home.sh <android-sdk-dir>   (needs platforms;android-35, build-tools;35.0.0, a JDK)
 #   Signs with key.jks and key.pass next to the sources; without them it makes a key of its own.
@@ -34,3 +35,16 @@ echo "built $(stat -c %s "$DST/$2.apk") bytes at assets/guest/common/system/prod
 }
 build guest_home NestBoxHome
 build guest_root NestBoxRoot
+
+overlay() { # no code; signed with the key of guest_home
+cd "$HERE/guest_overlay"
+OUT="../../build/guest_overlay"
+DST="../../app/src/main/assets/guest/common/vendor/overlay"
+mkdir -p "$OUT" "$DST"
+"$AAPT" compile --dir res -o "$OUT/res.zip"
+"$AAPT" link -I "$JAR" --manifest AndroidManifest.xml --no-resource-deduping -o "$OUT/base.apk" "$OUT/res.zip"
+"$ALIGN" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
+java -jar "$BT/lib/apksigner.jar" sign --v4-signing-enabled false --ks ../guest_home/key.jks --ks-pass file:../guest_home/key.pass --out "$DST/NestBoxSettings.apk" "$OUT/aligned.apk"
+echo "built $(stat -c %s "$DST/NestBoxSettings.apk") bytes at assets/guest/common/vendor/overlay/NestBoxSettings.apk"
+}
+overlay

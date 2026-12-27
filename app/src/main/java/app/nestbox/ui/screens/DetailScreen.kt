@@ -101,6 +101,7 @@ fun DetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
             vm.failure(v.id)?.let { f ->
                 Text(f.message, style = ui(Nb.T13, 400, Nb.Red).copy(lineHeight = Nb.T13 * 1.4))
                 if (f.logsDir != null) Text("Logs: ${f.logsDir}", style = mono(Nb.T11))
+                PillButton("Send logs") { vm.shareLogs(v.id) }
             }
         }
         if (st == VmStatus.Running || st == VmStatus.Booting) {
@@ -180,6 +181,14 @@ fun DetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 InfoRow(NbIcons.History, s.name, "${s.time} · ${s.size}", padV = 12.dp, titleWeight = 400, subMono = true) {
                     Text("Restore", style = ui(Nb.T13, 400, Nb.Text2))
                 }
+            }
+        }
+        Section("Problems") {
+            CardRows(listOf(Unit)) {
+                InfoRow(
+                    NbIcons.Bug, "Send logs", "One file with what this phone and machine report, for finding a fault. Look it over before you post it: it can name apps and accounts",
+                    onClick = { vm.shareLogs(v.id) },
+                )
             }
         }
         Section("Maintenance") {
